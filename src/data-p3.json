@@ -1,0 +1,5454 @@
+{
+  "countries": {
+    "ISR": {
+      "name": "Israel",
+      "player": "Henry",
+      "short": "Israel",
+      "facts": {
+        "T": {
+          "raw": 2739481,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 45921467209.9187,
+          "year": 2024,
+          "units": 2,
+          "source": "sipri",
+          "base": 2,
+          "grant": 0
+        },
+        "W": {
+          "raw": 6005125,
+          "year": 2024,
+          "units": 5,
+          "source": "pop",
+          "base": 1,
+          "grant": 4
+        },
+        "L": {
+          "raw": 5149,
+          "year": 2024,
+          "units": 1,
+          "source": "land",
+          "base": 1,
+          "grant": 0
+        },
+        "G": {
+          "raw": 60964810946.6201,
+          "year": 2024,
+          "units": 5,
+          "source": "mfg",
+          "base": 1,
+          "grant": 4
+        },
+        "E": {
+          "raw": 80.4,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 667512.66,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Expand a community farm",
+      "needs": [
+        [
+          "L",
+          1
+        ],
+        [
+          "E",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 8,
+        "exports": [
+          "G",
+          "W"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "USA": {
+      "name": "United States",
+      "player": "Aden",
+      "short": "United States",
+      "facts": {
+        "T": {
+          "raw": 134223000,
+          "year": 2024,
+          "units": 13,
+          "source": "itu",
+          "base": 13,
+          "grant": 0
+        },
+        "D": {
+          "raw": 1004901000000,
+          "year": 2024,
+          "units": 50,
+          "source": "sipri",
+          "base": 50,
+          "grant": 0
+        },
+        "W": {
+          "raw": 220141214,
+          "year": 2024,
+          "units": 11,
+          "source": "pop",
+          "base": 11,
+          "grant": 0
+        },
+        "L": {
+          "raw": 4215403.7,
+          "year": 2024,
+          "units": 42,
+          "source": "land",
+          "base": 42,
+          "grant": 0
+        },
+        "G": {
+          "raw": 2882537000000,
+          "year": 2024,
+          "units": 29,
+          "source": "bea",
+          "base": 29,
+          "grant": 0
+        },
+        "E": {
+          "raw": 4391.02,
+          "year": 2024,
+          "units": 22,
+          "source": "ember",
+          "base": 22,
+          "grant": 0
+        },
+        "F": {
+          "raw": 475170552.73,
+          "year": 2024,
+          "units": 48,
+          "source": "fao",
+          "base": 48,
+          "grant": 0
+        }
+      },
+      "project": "Build an electric bus fleet",
+      "needs": [
+        [
+          "G",
+          2
+        ],
+        [
+          "T",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 215,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "DEU": {
+      "name": "Germany",
+      "player": "Julian",
+      "short": "Germany",
+      "facts": {
+        "T": {
+          "raw": 38561677,
+          "year": 2024,
+          "units": 4,
+          "source": "itu",
+          "base": 4,
+          "grant": 0
+        },
+        "D": {
+          "raw": 86148285078.5157,
+          "year": 2024,
+          "units": 4,
+          "source": "sipri",
+          "base": 4,
+          "grant": 0
+        },
+        "W": {
+          "raw": 52527137,
+          "year": 2024,
+          "units": 3,
+          "source": "pop",
+          "base": 3,
+          "grant": 0
+        },
+        "L": {
+          "raw": 165690,
+          "year": 2024,
+          "units": 2,
+          "source": "land",
+          "base": 2,
+          "grant": 0
+        },
+        "G": {
+          "raw": 843720987292.969,
+          "year": 2024,
+          "units": 8,
+          "source": "mfg",
+          "base": 8,
+          "grant": 0
+        },
+        "E": {
+          "raw": 495.99,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 51678800,
+          "year": 2024,
+          "units": 5,
+          "source": "fao",
+          "base": 5,
+          "grant": 0
+        }
+      },
+      "project": "Electrify a rail line",
+      "needs": [
+        [
+          "E",
+          2
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 28,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "CUB": {
+      "name": "Cuba",
+      "player": "Rishan",
+      "short": "Cuba",
+      "facts": {
+        "T": {
+          "raw": 338504,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 128609126.955981,
+          "year": 2018,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 7481292,
+          "year": 2024,
+          "units": 5,
+          "source": "pop",
+          "base": 1,
+          "grant": 4
+        },
+        "L": {
+          "raw": 64010,
+          "year": 2024,
+          "units": 5,
+          "source": "land",
+          "base": 1,
+          "grant": 4
+        },
+        "G": {
+          "raw": 22046494580,
+          "year": 2024,
+          "units": 1,
+          "source": "ama",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 19.43,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 1496742.41,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Supply a hurricane shelter",
+      "needs": [
+        [
+          "F",
+          1
+        ],
+        [
+          "E",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 7,
+        "exports": [
+          "L",
+          "W"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "ESP": {
+      "name": "Spain",
+      "player": "Kevin",
+      "short": "Spain",
+      "facts": {
+        "T": {
+          "raw": 18797098,
+          "year": 2024,
+          "units": 2,
+          "source": "itu",
+          "base": 2,
+          "grant": 0
+        },
+        "D": {
+          "raw": 25199837644.7668,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 32207413,
+          "year": 2024,
+          "units": 2,
+          "source": "pop",
+          "base": 2,
+          "grant": 0
+        },
+        "L": {
+          "raw": 246334.646,
+          "year": 2024,
+          "units": 6,
+          "source": "land",
+          "base": 2,
+          "grant": 4
+        },
+        "G": {
+          "raw": 187139253525,
+          "year": 2024,
+          "units": 2,
+          "source": "mfg",
+          "base": 2,
+          "grant": 0
+        },
+        "E": {
+          "raw": 280.94,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 22834160,
+          "year": 2024,
+          "units": 6,
+          "source": "fao",
+          "base": 2,
+          "grant": 4
+        }
+      },
+      "project": "Irrigate a farming district",
+      "needs": [
+        [
+          "E",
+          1
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 12,
+        "exports": [
+          "L",
+          "F"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "RUS": {
+      "name": "Russia",
+      "player": "Eric",
+      "short": "Russia",
+      "facts": {
+        "T": {
+          "raw": 39294634,
+          "year": 2024,
+          "units": 4,
+          "source": "itu",
+          "base": 4,
+          "grant": 0
+        },
+        "D": {
+          "raw": 149401873965.451,
+          "year": 2024,
+          "units": 7,
+          "source": "sipri",
+          "base": 7,
+          "grant": 0
+        },
+        "W": {
+          "raw": 94167097,
+          "year": 2024,
+          "units": 5,
+          "source": "pop",
+          "base": 5,
+          "grant": 0
+        },
+        "L": {
+          "raw": 2157120,
+          "year": 2024,
+          "units": 22,
+          "source": "land",
+          "base": 22,
+          "grant": 0
+        },
+        "G": {
+          "raw": 290016124335.697,
+          "year": 2024,
+          "units": 3,
+          "source": "mfg",
+          "base": 3,
+          "grant": 0
+        },
+        "E": {
+          "raw": 1209.31,
+          "year": 2024,
+          "units": 6,
+          "source": "ember",
+          "base": 6,
+          "grant": 0
+        },
+        "F": {
+          "raw": 138848173.24,
+          "year": 2024,
+          "units": 14,
+          "source": "fao",
+          "base": 14,
+          "grant": 0
+        }
+      },
+      "project": "Modernize a rail depot",
+      "needs": [
+        [
+          "T",
+          2
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 61,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "BRA": {
+      "name": "Brazil",
+      "player": "Shengle",
+      "short": "Brazil",
+      "facts": {
+        "T": {
+          "raw": 51047559,
+          "year": 2024,
+          "units": 5,
+          "source": "itu",
+          "base": 5,
+          "grant": 0
+        },
+        "D": {
+          "raw": 20963641605.7478,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 146884644,
+          "year": 2024,
+          "units": 7,
+          "source": "pop",
+          "base": 7,
+          "grant": 0
+        },
+        "L": {
+          "raw": 2370907,
+          "year": 2024,
+          "units": 24,
+          "source": "land",
+          "base": 24,
+          "grant": 0
+        },
+        "G": {
+          "raw": 264720626042.066,
+          "year": 2024,
+          "units": 3,
+          "source": "mfg",
+          "base": 3,
+          "grant": 0
+        },
+        "E": {
+          "raw": 745.72,
+          "year": 2024,
+          "units": 4,
+          "source": "ember",
+          "base": 4,
+          "grant": 0
+        },
+        "F": {
+          "raw": 163457655.16,
+          "year": 2024,
+          "units": 16,
+          "source": "fao",
+          "base": 16,
+          "grant": 0
+        }
+      },
+      "project": "Set up a field hospital",
+      "needs": [
+        [
+          "T",
+          2
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 60,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "CHN": {
+      "name": "China",
+      "player": "Meet",
+      "short": "China",
+      "facts": {
+        "T": {
+          "raw": 669825900,
+          "year": 2024,
+          "units": 67,
+          "source": "itu",
+          "base": 67,
+          "grant": 0
+        },
+        "D": {
+          "raw": 311900350600.815,
+          "year": 2024,
+          "units": 16,
+          "source": "sipri",
+          "base": 16,
+          "grant": 0
+        },
+        "W": {
+          "raw": 976798955,
+          "year": 2024,
+          "units": 49,
+          "source": "pop",
+          "base": 49,
+          "grant": 0
+        },
+        "L": {
+          "raw": 3918230,
+          "year": 2024,
+          "units": 39,
+          "source": "land",
+          "base": 39,
+          "grant": 0
+        },
+        "G": {
+          "raw": 4652746352861.02,
+          "year": 2024,
+          "units": 47,
+          "source": "mfg",
+          "base": 47,
+          "grant": 0
+        },
+        "E": {
+          "raw": 10086.88,
+          "year": 2024,
+          "units": 50,
+          "source": "ember",
+          "base": 50,
+          "grant": 0
+        },
+        "F": {
+          "raw": 804530344.03,
+          "year": 2024,
+          "units": 80,
+          "source": "fao",
+          "base": 80,
+          "grant": 0
+        }
+      },
+      "project": "Expand a factory district",
+      "needs": [
+        [
+          "E",
+          2
+        ],
+        [
+          "L",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 348,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "GBR": {
+      "name": "United Kingdom",
+      "player": "Graham",
+      "short": "United Kingdom",
+      "facts": {
+        "T": {
+          "raw": 29152000,
+          "year": 2024,
+          "units": 5,
+          "source": "itu",
+          "base": 3,
+          "grant": 2
+        },
+        "D": {
+          "raw": 89814565861.936,
+          "year": 2024,
+          "units": 4,
+          "source": "sipri",
+          "base": 4,
+          "grant": 0
+        },
+        "W": {
+          "raw": 43865394,
+          "year": 2024,
+          "units": 2,
+          "source": "pop",
+          "base": 2,
+          "grant": 0
+        },
+        "L": {
+          "raw": 167444.385,
+          "year": 2024,
+          "units": 2,
+          "source": "land",
+          "base": 2,
+          "grant": 0
+        },
+        "G": {
+          "raw": 294663475863.889,
+          "year": 2024,
+          "units": 3,
+          "source": "mfg",
+          "base": 3,
+          "grant": 0
+        },
+        "E": {
+          "raw": 284.16,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 24956785,
+          "year": 2024,
+          "units": 4,
+          "source": "fao",
+          "base": 2,
+          "grant": 2
+        }
+      },
+      "project": "Upgrade coastal clinics",
+      "needs": [
+        [
+          "G",
+          2
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 17,
+        "exports": [
+          "T",
+          "F"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "AUS": {
+      "name": "Australia",
+      "player": "Kayvon",
+      "short": "Australia",
+      "facts": {
+        "T": {
+          "raw": 9744664,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 34231448067.172,
+          "year": 2024,
+          "units": 2,
+          "source": "sipri",
+          "base": 2,
+          "grant": 0
+        },
+        "W": {
+          "raw": 17520772,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 3635190,
+          "year": 2024,
+          "units": 36,
+          "source": "land",
+          "base": 36,
+          "grant": 0
+        },
+        "G": {
+          "raw": 94463332988.051,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 281.64,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 53969812.71,
+          "year": 2024,
+          "units": 5,
+          "source": "fao",
+          "base": 5,
+          "grant": 0
+        }
+      },
+      "project": "Connect remote communities",
+      "needs": [
+        [
+          "T",
+          2
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 47,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "TUR": {
+      "name": "Turkey",
+      "player": "Ayush",
+      "short": "Turkey",
+      "facts": {
+        "T": {
+          "raw": 20496630,
+          "year": 2024,
+          "units": 2,
+          "source": "itu",
+          "base": 2,
+          "grant": 0
+        },
+        "D": {
+          "raw": 25012152848.3662,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 58380949,
+          "year": 2024,
+          "units": 5,
+          "source": "pop",
+          "base": 3,
+          "grant": 2
+        },
+        "L": {
+          "raw": 386400,
+          "year": 2024,
+          "units": 4,
+          "source": "land",
+          "base": 4,
+          "grant": 0
+        },
+        "G": {
+          "raw": 228910150844.692,
+          "year": 2024,
+          "units": 2,
+          "source": "mfg",
+          "base": 2,
+          "grant": 0
+        },
+        "E": {
+          "raw": 341.23,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 45917292,
+          "year": 2024,
+          "units": 7,
+          "source": "fao",
+          "base": 5,
+          "grant": 2
+        }
+      },
+      "project": "Rehouse displaced families",
+      "needs": [
+        [
+          "L",
+          1
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 19,
+        "exports": [
+          "F",
+          "W"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "IND": {
+      "name": "India",
+      "player": "Eshan",
+      "short": "India",
+      "facts": {
+        "T": {
+          "raw": 45711188,
+          "year": 2024,
+          "units": 5,
+          "source": "itu",
+          "base": 5,
+          "grant": 0
+        },
+        "D": {
+          "raw": 85597083119.1097,
+          "year": 2024,
+          "units": 4,
+          "source": "sipri",
+          "base": 4,
+          "grant": 0
+        },
+        "W": {
+          "raw": 989967399,
+          "year": 2024,
+          "units": 49,
+          "source": "pop",
+          "base": 49,
+          "grant": 0
+        },
+        "L": {
+          "raw": 1782200,
+          "year": 2024,
+          "units": 18,
+          "source": "land",
+          "base": 18,
+          "grant": 0
+        },
+        "G": {
+          "raw": 494141553765.715,
+          "year": 2024,
+          "units": 5,
+          "source": "mfg",
+          "base": 5,
+          "grant": 0
+        },
+        "E": {
+          "raw": 2036.52,
+          "year": 2024,
+          "units": 10,
+          "source": "ember",
+          "base": 10,
+          "grant": 0
+        },
+        "F": {
+          "raw": 456743541.84,
+          "year": 2024,
+          "units": 46,
+          "source": "fao",
+          "base": 46,
+          "grant": 0
+        }
+      },
+      "project": "Expand a solar panel factory",
+      "needs": [
+        [
+          "G",
+          2
+        ],
+        [
+          "E",
+          2
+        ]
+      ],
+      "rule": {
+        "baseTotal": 137,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "FRA": {
+      "name": "France",
+      "player": "Lucas",
+      "short": "France",
+      "facts": {
+        "T": {
+          "raw": 32559000,
+          "year": 2024,
+          "units": 5,
+          "source": "itu",
+          "base": 3,
+          "grant": 2
+        },
+        "D": {
+          "raw": 63574699212.5,
+          "year": 2024,
+          "units": 3,
+          "source": "sipri",
+          "base": 3,
+          "grant": 0
+        },
+        "W": {
+          "raw": 42055285,
+          "year": 2024,
+          "units": 2,
+          "source": "pop",
+          "base": 2,
+          "grant": 0
+        },
+        "L": {
+          "raw": 284425.45,
+          "year": 2024,
+          "units": 3,
+          "source": "land",
+          "base": 3,
+          "grant": 0
+        },
+        "G": {
+          "raw": 302342959906.641,
+          "year": 2024,
+          "units": 3,
+          "source": "mfg",
+          "base": 3,
+          "grant": 0
+        },
+        "E": {
+          "raw": 561.78,
+          "year": 2024,
+          "units": 3,
+          "source": "ember",
+          "base": 3,
+          "grant": 0
+        },
+        "F": {
+          "raw": 62790930,
+          "year": 2024,
+          "units": 8,
+          "source": "fao",
+          "base": 6,
+          "grant": 2
+        }
+      },
+      "project": "Staff a relief airlift",
+      "needs": [
+        [
+          "D",
+          1
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 23,
+        "exports": [
+          "F",
+          "T"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "JPN": {
+      "name": "Japan",
+      "player": "Elizabeth",
+      "short": "Japan",
+      "facts": {
+        "T": {
+          "raw": 48046037,
+          "year": 2023,
+          "units": 5,
+          "source": "itu",
+          "base": 5,
+          "grant": 0
+        },
+        "D": {
+          "raw": 54245069554.9992,
+          "year": 2024,
+          "units": 3,
+          "source": "sipri",
+          "base": 3,
+          "grant": 0
+        },
+        "W": {
+          "raw": 72876601,
+          "year": 2024,
+          "units": 4,
+          "source": "pop",
+          "base": 4,
+          "grant": 0
+        },
+        "L": {
+          "raw": 45820,
+          "year": 2024,
+          "units": 1,
+          "source": "land",
+          "base": 1,
+          "grant": 0
+        },
+        "G": {
+          "raw": 788452296563.8,
+          "year": 2024,
+          "units": 8,
+          "source": "mfg",
+          "base": 8,
+          "grant": 0
+        },
+        "E": {
+          "raw": 1016.39,
+          "year": 2024,
+          "units": 5,
+          "source": "ember",
+          "base": 5,
+          "grant": 0
+        },
+        "F": {
+          "raw": 14690268.41,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Stock emergency shelters",
+      "needs": [
+        [
+          "F",
+          2
+        ],
+        [
+          "L",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 27,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "AGO": {
+      "name": "Angola",
+      "player": "Mahi",
+      "short": "Angola",
+      "facts": {
+        "T": {
+          "raw": 137467,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 924256506.059926,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 20002446,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 452853.7,
+          "year": 2024,
+          "units": 9,
+          "source": "land",
+          "base": 5,
+          "grant": 4
+        },
+        "G": {
+          "raw": 6778743788.62881,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 15.59,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 18083731,
+          "year": 2024,
+          "units": 6,
+          "source": "fao",
+          "base": 2,
+          "grant": 4
+        }
+      },
+      "project": "Connect a school to the grid",
+      "needs": [
+        [
+          "E",
+          1
+        ],
+        [
+          "T",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 12,
+        "exports": [
+          "L",
+          "F"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "ITA": {
+      "name": "Italy",
+      "player": "Sahil",
+      "short": "Italy",
+      "facts": {
+        "T": {
+          "raw": 18859622,
+          "year": 2024,
+          "units": 6,
+          "source": "itu",
+          "base": 2,
+          "grant": 4
+        },
+        "D": {
+          "raw": 37849546135.625,
+          "year": 2024,
+          "units": 2,
+          "source": "sipri",
+          "base": 2,
+          "grant": 0
+        },
+        "W": {
+          "raw": 37424897,
+          "year": 2024,
+          "units": 2,
+          "source": "pop",
+          "base": 2,
+          "grant": 0
+        },
+        "L": {
+          "raw": 129015.3,
+          "year": 2024,
+          "units": 1,
+          "source": "land",
+          "base": 1,
+          "grant": 0
+        },
+        "G": {
+          "raw": 359511373838.75,
+          "year": 2024,
+          "units": 8,
+          "source": "mfg",
+          "base": 4,
+          "grant": 4
+        },
+        "E": {
+          "raw": 267.56,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 15548640,
+          "year": 2024,
+          "units": 2,
+          "source": "fao",
+          "base": 2,
+          "grant": 0
+        }
+      },
+      "project": "Organize wildfire relief",
+      "needs": [
+        [
+          "D",
+          1
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 14,
+        "exports": [
+          "G",
+          "T"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "VNM": {
+      "name": "Vietnam",
+      "player": "Kingston",
+      "short": "Vietnam",
+      "facts": {
+        "T": {
+          "raw": 23945452,
+          "year": 2024,
+          "units": 4,
+          "source": "itu",
+          "base": 2,
+          "grant": 2
+        },
+        "D": {
+          "raw": 8590398540.74765,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 68397760,
+          "year": 2024,
+          "units": 3,
+          "source": "pop",
+          "base": 3,
+          "grant": 0
+        },
+        "L": {
+          "raw": 122910.4,
+          "year": 2024,
+          "units": 1,
+          "source": "land",
+          "base": 1,
+          "grant": 0
+        },
+        "G": {
+          "raw": 115904447328.948,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 303.58,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 59714982,
+          "year": 2024,
+          "units": 8,
+          "source": "fao",
+          "base": 6,
+          "grant": 2
+        }
+      },
+      "project": "Protect farms from floods",
+      "needs": [
+        [
+          "G",
+          1
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 16,
+        "exports": [
+          "F",
+          "T"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "UKR": {
+      "name": "Ukraine",
+      "player": "Aarav",
+      "short": "Ukraine",
+      "facts": {
+        "T": {
+          "raw": 8198227,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 64768188591.1108,
+          "year": 2024,
+          "units": 3,
+          "source": "sipri",
+          "base": 3,
+          "grant": 0
+        },
+        "W": {
+          "raw": 25422766,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 413110,
+          "year": 2024,
+          "units": 6,
+          "source": "land",
+          "base": 4,
+          "grant": 2
+        },
+        "G": {
+          "raw": 16069128966.4848,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 111.51,
+          "year": 2022,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 76780780,
+          "year": 2024,
+          "units": 10,
+          "source": "fao",
+          "base": 8,
+          "grant": 2
+        }
+      },
+      "project": "Restore an emergency power station",
+      "needs": [
+        [
+          "E",
+          2
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 19,
+        "exports": [
+          "F",
+          "L"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "SAU": {
+      "name": "Saudi Arabia",
+      "player": "Hussain",
+      "short": "Saudi Arabia",
+      "facts": {
+        "T": {
+          "raw": 14967584,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 80330666666.6667,
+          "year": 2024,
+          "units": 4,
+          "source": "sipri",
+          "base": 4,
+          "grant": 0
+        },
+        "W": {
+          "raw": 25850598,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 1755900,
+          "year": 2024,
+          "units": 18,
+          "source": "land",
+          "base": 18,
+          "grant": 0
+        },
+        "G": {
+          "raw": 201970666666.667,
+          "year": 2024,
+          "units": 2,
+          "source": "mfg",
+          "base": 2,
+          "grant": 0
+        },
+        "E": {
+          "raw": 454.64,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 1799945.31,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Build a greenhouse",
+      "needs": [
+        [
+          "F",
+          1
+        ],
+        [
+          "T",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 29,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "NGA": {
+      "name": "Nigeria",
+      "player": "Masha",
+      "short": "Nigeria",
+      "facts": {
+        "T": {
+          "raw": 183207,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 1134847529.1713,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 130155065,
+          "year": 2024,
+          "units": 7,
+          "source": "pop",
+          "base": 7,
+          "grant": 0
+        },
+        "L": {
+          "raw": 702083.9,
+          "year": 2024,
+          "units": 7,
+          "source": "land",
+          "base": 7,
+          "grant": 0
+        },
+        "G": {
+          "raw": 21839012706.4223,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 37.56,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 170345471.43,
+          "year": 2024,
+          "units": 17,
+          "source": "fao",
+          "base": 17,
+          "grant": 0
+        }
+      },
+      "project": "Build a communications hub",
+      "needs": [
+        [
+          "T",
+          2
+        ],
+        [
+          "E",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 35,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "COD": {
+      "name": "Democratic Republic of the Congo",
+      "player": "Alex Jones",
+      "short": "DR Congo",
+      "facts": {
+        "T": {
+          "raw": 35000,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 899187778.403836,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 55612277,
+          "year": 2024,
+          "units": 3,
+          "source": "pop",
+          "base": 3,
+          "grant": 0
+        },
+        "L": {
+          "raw": 367094.7,
+          "year": 2024,
+          "units": 6,
+          "source": "land",
+          "base": 4,
+          "grant": 2
+        },
+        "G": {
+          "raw": 6511454956.17287,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 15.92,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 52802099.31,
+          "year": 2024,
+          "units": 7,
+          "source": "fao",
+          "base": 5,
+          "grant": 2
+        }
+      },
+      "project": "Equip a mobile clinic",
+      "needs": [
+        [
+          "T",
+          1
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 16,
+        "exports": [
+          "F",
+          "L"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "NER": {
+      "name": "Niger",
+      "player": "Dylan",
+      "short": "Niger",
+      "facts": {
+        "T": {
+          "raw": 30080,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 435924878.18784,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 13733709,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 466188.5,
+          "year": 2024,
+          "units": 9,
+          "source": "land",
+          "base": 5,
+          "grant": 4
+        },
+        "G": {
+          "raw": 1378572576.97412,
+          "year": 2024,
+          "units": 5,
+          "source": "mfg",
+          "base": 1,
+          "grant": 4
+        },
+        "E": {
+          "raw": 0.95,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 7734297.35,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Plant a market garden",
+      "needs": [
+        [
+          "F",
+          1
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 11,
+        "exports": [
+          "L",
+          "G"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "IDN": {
+      "name": "Indonesia",
+      "player": "Ian",
+      "short": "Indonesia",
+      "facts": {
+        "T": {
+          "raw": 13953182,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 12012394513.0024,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 193093840,
+          "year": 2024,
+          "units": 10,
+          "source": "pop",
+          "base": 10,
+          "grant": 0
+        },
+        "L": {
+          "raw": 547538.1,
+          "year": 2024,
+          "units": 5,
+          "source": "land",
+          "base": 5,
+          "grant": 0
+        },
+        "G": {
+          "raw": 265073987434.714,
+          "year": 2024,
+          "units": 3,
+          "source": "mfg",
+          "base": 3,
+          "grant": 0
+        },
+        "E": {
+          "raw": 371.54,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 87039829.34,
+          "year": 2024,
+          "units": 9,
+          "source": "fao",
+          "base": 9,
+          "grant": 0
+        }
+      },
+      "project": "Launch an island ferry service",
+      "needs": [
+        [
+          "G",
+          2
+        ],
+        [
+          "E",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 31,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "ARG": {
+      "name": "Argentina",
+      "player": "Jai",
+      "short": "Argentina",
+      "facts": {
+        "T": {
+          "raw": 11925620,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 4179838656.99,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 30150350,
+          "year": 2024,
+          "units": 2,
+          "source": "pop",
+          "base": 2,
+          "grant": 0
+        },
+        "L": {
+          "raw": 807990.47,
+          "year": 2024,
+          "units": 10,
+          "source": "land",
+          "base": 8,
+          "grant": 2
+        },
+        "G": {
+          "raw": 96936086826.3434,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 152.51,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 88148951.07,
+          "year": 2024,
+          "units": 11,
+          "source": "fao",
+          "base": 9,
+          "grant": 2
+        }
+      },
+      "project": "Build a grain railway",
+      "needs": [
+        [
+          "G",
+          2
+        ],
+        [
+          "W",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 23,
+        "exports": [
+          "F",
+          "L"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "FSM": {
+      "name": "Micronesia",
+      "player": "James",
+      "short": "Micronesia",
+      "facts": {
+        "T": {
+          "raw": 6523,
+          "year": 2022,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 70388,
+          "year": 2024,
+          "units": 5,
+          "source": "pop",
+          "base": 1,
+          "grant": 4
+        },
+        "L": {
+          "raw": 54,
+          "year": 2024,
+          "units": 1,
+          "source": "land",
+          "base": 1,
+          "grant": 0
+        },
+        "G": {
+          "raw": 2386700,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 0.09,
+          "year": 2023,
+          "units": 1,
+          "source": "irena",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 0,
+          "year": 2022,
+          "units": 0,
+          "source": "fsm-un",
+          "base": 0,
+          "grant": 0
+        },
+        "F": {
+          "raw": 12077.93,
+          "year": 2024,
+          "units": 5,
+          "source": "fao",
+          "base": 1,
+          "grant": 4
+        }
+      },
+      "project": "Link the islands by radio",
+      "needs": [
+        [
+          "T",
+          1
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 6,
+        "exports": [
+          "W",
+          "F"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "ZAF": {
+      "name": "South Africa",
+      "player": "Hanson",
+      "short": "South Africa",
+      "facts": {
+        "T": {
+          "raw": 3423048,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 3033251335.88321,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 43157289,
+          "year": 2024,
+          "units": 4,
+          "source": "pop",
+          "base": 2,
+          "grant": 2
+        },
+        "L": {
+          "raw": 963410,
+          "year": 2024,
+          "units": 12,
+          "source": "land",
+          "base": 10,
+          "grant": 2
+        },
+        "G": {
+          "raw": 51335732752.5016,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 247.52,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 18008024.1,
+          "year": 2024,
+          "units": 2,
+          "source": "fao",
+          "base": 2,
+          "grant": 0
+        }
+      },
+      "project": "Coordinate a regional airlift",
+      "needs": [
+        [
+          "D",
+          1
+        ],
+        [
+          "F",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 18,
+        "exports": [
+          "L",
+          "W"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "MEX": {
+      "name": "Mexico",
+      "player": "Grace",
+      "short": "Mexico",
+      "facts": {
+        "T": {
+          "raw": 28444894,
+          "year": 2024,
+          "units": 3,
+          "source": "itu",
+          "base": 3,
+          "grant": 0
+        },
+        "D": {
+          "raw": 20594947698.3115,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 87993476,
+          "year": 2024,
+          "units": 4,
+          "source": "pop",
+          "base": 4,
+          "grant": 0
+        },
+        "L": {
+          "raw": 984295.743,
+          "year": 2024,
+          "units": 10,
+          "source": "land",
+          "base": 10,
+          "grant": 0
+        },
+        "G": {
+          "raw": 368487765160.484,
+          "year": 2024,
+          "units": 4,
+          "source": "mfg",
+          "base": 4,
+          "grant": 0
+        },
+        "E": {
+          "raw": 355.18,
+          "year": 2024,
+          "units": 2,
+          "source": "ember",
+          "base": 2,
+          "grant": 0
+        },
+        "F": {
+          "raw": 35079484.18,
+          "year": 2024,
+          "units": 4,
+          "source": "fao",
+          "base": 4,
+          "grant": 0
+        }
+      },
+      "project": "Open a food distribution hub",
+      "needs": [
+        [
+          "F",
+          1
+        ],
+        [
+          "T",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 28,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    },
+    "KEN": {
+      "name": "Kenya",
+      "player": "Mirayia",
+      "short": "Kenya",
+      "facts": {
+        "T": {
+          "raw": 1717721,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 1256429906.04942,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 33971376,
+          "year": 2024,
+          "units": 6,
+          "source": "pop",
+          "base": 2,
+          "grant": 4
+        },
+        "L": {
+          "raw": 290663.4,
+          "year": 2024,
+          "units": 7,
+          "source": "land",
+          "base": 3,
+          "grant": 4
+        },
+        "G": {
+          "raw": 8780605234.81087,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 13.26,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 9266953.81,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Open a food processing plant",
+      "needs": [
+        [
+          "G",
+          1
+        ],
+        [
+          "E",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 10,
+        "exports": [
+          "L",
+          "W"
+        ],
+        "extraPerExport": 4,
+        "extraCredits": 6
+      }
+    },
+    "SDN": {
+      "name": "Sudan",
+      "player": "Jason",
+      "short": "Sudan",
+      "facts": {
+        "T": {
+          "raw": 29847,
+          "year": 2022,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 369443039.163841,
+          "year": 2021,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 28365906,
+          "year": 2024,
+          "units": 3,
+          "source": "pop",
+          "base": 1,
+          "grant": 2
+        },
+        "L": {
+          "raw": 1126650,
+          "year": 2024,
+          "units": 13,
+          "source": "land",
+          "base": 11,
+          "grant": 2
+        },
+        "G": {
+          "raw": 3112131607.8551383,
+          "year": 2024,
+          "units": 1,
+          "source": "ama",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 14.77,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 7721420.4,
+          "year": 2024,
+          "units": 1,
+          "source": "fao",
+          "base": 1,
+          "grant": 0
+        }
+      },
+      "project": "Set up an emergency food depot",
+      "needs": [
+        [
+          "D",
+          1
+        ],
+        [
+          "F",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 17,
+        "exports": [
+          "L",
+          "W"
+        ],
+        "extraPerExport": 2,
+        "extraCredits": 3
+      }
+    },
+    "KAZ": {
+      "name": "Kazakhstan",
+      "player": "Alex",
+      "short": "Kazakhstan",
+      "facts": {
+        "T": {
+          "raw": 3154000,
+          "year": 2024,
+          "units": 1,
+          "source": "itu",
+          "base": 1,
+          "grant": 0
+        },
+        "D": {
+          "raw": 1167683983.26092,
+          "year": 2024,
+          "units": 1,
+          "source": "sipri",
+          "base": 1,
+          "grant": 0
+        },
+        "W": {
+          "raw": 12761934,
+          "year": 2024,
+          "units": 1,
+          "source": "pop",
+          "base": 1,
+          "grant": 0
+        },
+        "L": {
+          "raw": 2137842,
+          "year": 2024,
+          "units": 21,
+          "source": "land",
+          "base": 21,
+          "grant": 0
+        },
+        "G": {
+          "raw": 36124707839.1129,
+          "year": 2024,
+          "units": 1,
+          "source": "mfg",
+          "base": 1,
+          "grant": 0
+        },
+        "E": {
+          "raw": 118.51,
+          "year": 2024,
+          "units": 1,
+          "source": "ember",
+          "base": 1,
+          "grant": 0
+        },
+        "F": {
+          "raw": 27200558.07,
+          "year": 2024,
+          "units": 3,
+          "source": "fao",
+          "base": 3,
+          "grant": 0
+        }
+      },
+      "project": "Power a refrigerated warehouse",
+      "needs": [
+        [
+          "E",
+          2
+        ],
+        [
+          "G",
+          1
+        ]
+      ],
+      "rule": {
+        "baseTotal": 29,
+        "exports": [],
+        "extraPerExport": 0,
+        "extraCredits": 0
+      }
+    }
+  },
+  "resources": {
+    "E": {
+      "label": "Energy",
+      "scale": 200,
+      "unit": "TWh",
+      "one": "200 TWh",
+      "meaning": "Electricity generated in a year",
+      "use": "Power a city or factory.",
+      "source": "ember",
+      "color": "#995523"
+    },
+    "T": {
+      "label": "Technology",
+      "scale": 10000000,
+      "unit": "subscriptions",
+      "one": "10 million connections",
+      "meaning": "Fixed broadband subscriptions",
+      "use": "Connect schools and emergency teams.",
+      "source": "itu",
+      "color": "#295E82"
+    },
+    "D": {
+      "label": "Military Power",
+      "scale": 20000000000,
+      "unit": "US$",
+      "one": "$20 billion",
+      "meaning": "Annual military spending",
+      "use": "Pledge transport for a peacekeeping mission.",
+      "source": "sipri",
+      "color": "#4C634A"
+    },
+    "W": {
+      "label": "Manpower",
+      "scale": 20000000,
+      "unit": "people",
+      "one": "20 million people",
+      "meaning": "Population ages 15–64",
+      "use": "Lend a work crew to a shared project.",
+      "source": "pop",
+      "color": "#86455E"
+    },
+    "F": {
+      "label": "Food",
+      "scale": 10000000,
+      "unit": "tonnes",
+      "one": "10 million tonnes",
+      "meaning": "Cereal, root and tuber harvest",
+      "use": "Supply grain and staple crops.",
+      "source": "fao",
+      "color": "#476C36"
+    },
+    "L": {
+      "label": "Land Use",
+      "scale": 100000,
+      "unit": "km²",
+      "one": "100,000 km²",
+      "meaning": "Agricultural land, including pasture",
+      "use": "Grant farming or grazing rights for the round.",
+      "source": "land",
+      "color": "#71602B"
+    },
+    "G": {
+      "label": "Manufactured Goods",
+      "scale": 100000000000,
+      "unit": "US$",
+      "one": "$100 billion",
+      "meaning": "Manufacturing value added in a year",
+      "use": "Supply factory-made goods such as buses or pumps.",
+      "source": "mfg",
+      "color": "#7F4E92"
+    }
+  },
+  "sources": {
+    "ember": [
+      "Ember via Our World in Data",
+      "https://ourworldindata.org/grapher/electricity-generation"
+    ],
+    "itu": [
+      "ITU via World Bank",
+      "https://data.worldbank.org/indicator/IT.NET.BBND"
+    ],
+    "sipri": [
+      "SIPRI via World Bank",
+      "https://data.worldbank.org/indicator/MS.MIL.XPND.CD"
+    ],
+    "pop": [
+      "UN Population Division and World Bank",
+      "https://data.worldbank.org/indicator/SP.POP.1564.TO"
+    ],
+    "fao": [
+      "FAOSTAT, Crops and livestock products",
+      "https://www.fao.org/faostat/en/#data/QCL"
+    ],
+    "land": [
+      "FAO via World Bank",
+      "https://data.worldbank.org/indicator/AG.LND.AGRI.K2"
+    ],
+    "mfg": [
+      "World Bank national accounts",
+      "https://data.worldbank.org/indicator/NV.IND.MANF.CD"
+    ],
+    "ama": [
+      "UN Statistics Division, National Accounts Main Aggregates",
+      "https://unstats.un.org/unsd/snaama/downloads"
+    ],
+    "bea": [
+      "U.S. Bureau of Economic Analysis via FRED",
+      "https://fred.stlouisfed.org/series/USMANNGSP"
+    ],
+    "irena": [
+      "IRENA, Federated States of Micronesia energy profile, p. 3",
+      "https://www.irena.org/-/media/Files/IRENA/Agency/Statistics/Statistical_Profiles/Oceania/Micronesia-Federated-States-of_Oceania_RE_SP.pdf"
+    ],
+    "fsm-un": [
+      "Micronesia’s report to the UN, A/78/158, p. 64",
+      "https://docs.un.org/en/A/78/158"
+    ],
+    "class": [
+      "Classroom game rule",
+      ""
+    ]
+  },
+  "cards": {
+    "DEU-E01": [
+      "DEU",
+      "E",
+      1
+    ],
+    "DEU-E02": [
+      "DEU",
+      "E",
+      1
+    ],
+    "DEU-T01": [
+      "DEU",
+      "T",
+      2
+    ],
+    "DEU-T02": [
+      "DEU",
+      "T",
+      1
+    ],
+    "DEU-T03": [
+      "DEU",
+      "T",
+      1
+    ],
+    "DEU-D01": [
+      "DEU",
+      "D",
+      2
+    ],
+    "DEU-D02": [
+      "DEU",
+      "D",
+      1
+    ],
+    "DEU-D03": [
+      "DEU",
+      "D",
+      1
+    ],
+    "DEU-W01": [
+      "DEU",
+      "W",
+      2
+    ],
+    "DEU-W02": [
+      "DEU",
+      "W",
+      1
+    ],
+    "DEU-F01": [
+      "DEU",
+      "F",
+      2
+    ],
+    "DEU-F02": [
+      "DEU",
+      "F",
+      2
+    ],
+    "DEU-F03": [
+      "DEU",
+      "F",
+      1
+    ],
+    "DEU-L01": [
+      "DEU",
+      "L",
+      1
+    ],
+    "DEU-L02": [
+      "DEU",
+      "L",
+      1
+    ],
+    "DEU-G01": [
+      "DEU",
+      "G",
+      2
+    ],
+    "DEU-G02": [
+      "DEU",
+      "G",
+      2
+    ],
+    "DEU-G03": [
+      "DEU",
+      "G",
+      2
+    ],
+    "DEU-G04": [
+      "DEU",
+      "G",
+      1
+    ],
+    "DEU-G05": [
+      "DEU",
+      "G",
+      1
+    ],
+    "FSM-E01": [
+      "FSM",
+      "E",
+      1
+    ],
+    "FSM-T01": [
+      "FSM",
+      "T",
+      1
+    ],
+    "FSM-W01": [
+      "FSM",
+      "W",
+      1
+    ],
+    "FSM-F01": [
+      "FSM",
+      "F",
+      1
+    ],
+    "FSM-L01": [
+      "FSM",
+      "L",
+      1
+    ],
+    "FSM-G01": [
+      "FSM",
+      "G",
+      1
+    ],
+    "GBR-E01": [
+      "GBR",
+      "E",
+      1
+    ],
+    "GBR-T01": [
+      "GBR",
+      "T",
+      2
+    ],
+    "GBR-T02": [
+      "GBR",
+      "T",
+      1
+    ],
+    "GBR-D01": [
+      "GBR",
+      "D",
+      2
+    ],
+    "GBR-D02": [
+      "GBR",
+      "D",
+      1
+    ],
+    "GBR-D03": [
+      "GBR",
+      "D",
+      1
+    ],
+    "GBR-W01": [
+      "GBR",
+      "W",
+      1
+    ],
+    "GBR-W02": [
+      "GBR",
+      "W",
+      1
+    ],
+    "GBR-F01": [
+      "GBR",
+      "F",
+      1
+    ],
+    "GBR-F02": [
+      "GBR",
+      "F",
+      1
+    ],
+    "GBR-L01": [
+      "GBR",
+      "L",
+      1
+    ],
+    "GBR-L02": [
+      "GBR",
+      "L",
+      1
+    ],
+    "GBR-G01": [
+      "GBR",
+      "G",
+      2
+    ],
+    "GBR-G02": [
+      "GBR",
+      "G",
+      1
+    ],
+    "ISR-E01": [
+      "ISR",
+      "E",
+      1
+    ],
+    "ISR-T01": [
+      "ISR",
+      "T",
+      1
+    ],
+    "ISR-D01": [
+      "ISR",
+      "D",
+      1
+    ],
+    "ISR-D02": [
+      "ISR",
+      "D",
+      1
+    ],
+    "ISR-W01": [
+      "ISR",
+      "W",
+      1
+    ],
+    "ISR-F01": [
+      "ISR",
+      "F",
+      1
+    ],
+    "ISR-L01": [
+      "ISR",
+      "L",
+      1
+    ],
+    "ISR-G01": [
+      "ISR",
+      "G",
+      1
+    ],
+    "RUS-E01": [
+      "RUS",
+      "E",
+      2
+    ],
+    "RUS-E02": [
+      "RUS",
+      "E",
+      2
+    ],
+    "RUS-E03": [
+      "RUS",
+      "E",
+      1
+    ],
+    "RUS-E04": [
+      "RUS",
+      "E",
+      1
+    ],
+    "RUS-T01": [
+      "RUS",
+      "T",
+      2
+    ],
+    "RUS-T02": [
+      "RUS",
+      "T",
+      1
+    ],
+    "RUS-T03": [
+      "RUS",
+      "T",
+      1
+    ],
+    "RUS-D01": [
+      "RUS",
+      "D",
+      2
+    ],
+    "RUS-D02": [
+      "RUS",
+      "D",
+      2
+    ],
+    "RUS-D03": [
+      "RUS",
+      "D",
+      2
+    ],
+    "RUS-D04": [
+      "RUS",
+      "D",
+      1
+    ],
+    "RUS-W01": [
+      "RUS",
+      "W",
+      2
+    ],
+    "RUS-W02": [
+      "RUS",
+      "W",
+      2
+    ],
+    "RUS-W03": [
+      "RUS",
+      "W",
+      1
+    ],
+    "RUS-F01": [
+      "RUS",
+      "F",
+      5
+    ],
+    "RUS-F02": [
+      "RUS",
+      "F",
+      5
+    ],
+    "RUS-F03": [
+      "RUS",
+      "F",
+      2
+    ],
+    "RUS-F04": [
+      "RUS",
+      "F",
+      1
+    ],
+    "RUS-F05": [
+      "RUS",
+      "F",
+      1
+    ],
+    "RUS-L01": [
+      "RUS",
+      "L",
+      10
+    ],
+    "RUS-L02": [
+      "RUS",
+      "L",
+      5
+    ],
+    "RUS-L03": [
+      "RUS",
+      "L",
+      2
+    ],
+    "RUS-L04": [
+      "RUS",
+      "L",
+      2
+    ],
+    "RUS-L05": [
+      "RUS",
+      "L",
+      2
+    ],
+    "RUS-L06": [
+      "RUS",
+      "L",
+      1
+    ],
+    "RUS-G01": [
+      "RUS",
+      "G",
+      2
+    ],
+    "RUS-G02": [
+      "RUS",
+      "G",
+      1
+    ],
+    "JPN-E01": [
+      "JPN",
+      "E",
+      2
+    ],
+    "JPN-E02": [
+      "JPN",
+      "E",
+      2
+    ],
+    "JPN-E03": [
+      "JPN",
+      "E",
+      1
+    ],
+    "JPN-T01": [
+      "JPN",
+      "T",
+      2
+    ],
+    "JPN-T02": [
+      "JPN",
+      "T",
+      2
+    ],
+    "JPN-T03": [
+      "JPN",
+      "T",
+      1
+    ],
+    "JPN-D01": [
+      "JPN",
+      "D",
+      2
+    ],
+    "JPN-D02": [
+      "JPN",
+      "D",
+      1
+    ],
+    "JPN-W01": [
+      "JPN",
+      "W",
+      2
+    ],
+    "JPN-W02": [
+      "JPN",
+      "W",
+      1
+    ],
+    "JPN-W03": [
+      "JPN",
+      "W",
+      1
+    ],
+    "JPN-F01": [
+      "JPN",
+      "F",
+      1
+    ],
+    "JPN-L01": [
+      "JPN",
+      "L",
+      1
+    ],
+    "JPN-G01": [
+      "JPN",
+      "G",
+      2
+    ],
+    "JPN-G02": [
+      "JPN",
+      "G",
+      2
+    ],
+    "JPN-G03": [
+      "JPN",
+      "G",
+      2
+    ],
+    "JPN-G04": [
+      "JPN",
+      "G",
+      1
+    ],
+    "JPN-G05": [
+      "JPN",
+      "G",
+      1
+    ],
+    "ESP-E01": [
+      "ESP",
+      "E",
+      1
+    ],
+    "ESP-T01": [
+      "ESP",
+      "T",
+      1
+    ],
+    "ESP-T02": [
+      "ESP",
+      "T",
+      1
+    ],
+    "ESP-D01": [
+      "ESP",
+      "D",
+      1
+    ],
+    "ESP-W01": [
+      "ESP",
+      "W",
+      1
+    ],
+    "ESP-W02": [
+      "ESP",
+      "W",
+      1
+    ],
+    "ESP-F01": [
+      "ESP",
+      "F",
+      1
+    ],
+    "ESP-F02": [
+      "ESP",
+      "F",
+      1
+    ],
+    "ESP-L01": [
+      "ESP",
+      "L",
+      1
+    ],
+    "ESP-L02": [
+      "ESP",
+      "L",
+      1
+    ],
+    "ESP-G01": [
+      "ESP",
+      "G",
+      1
+    ],
+    "ESP-G02": [
+      "ESP",
+      "G",
+      1
+    ],
+    "AUS-E01": [
+      "AUS",
+      "E",
+      1
+    ],
+    "AUS-T01": [
+      "AUS",
+      "T",
+      1
+    ],
+    "AUS-D01": [
+      "AUS",
+      "D",
+      1
+    ],
+    "AUS-D02": [
+      "AUS",
+      "D",
+      1
+    ],
+    "AUS-W01": [
+      "AUS",
+      "W",
+      1
+    ],
+    "AUS-F01": [
+      "AUS",
+      "F",
+      2
+    ],
+    "AUS-F02": [
+      "AUS",
+      "F",
+      2
+    ],
+    "AUS-F03": [
+      "AUS",
+      "F",
+      1
+    ],
+    "AUS-L01": [
+      "AUS",
+      "L",
+      10
+    ],
+    "AUS-L02": [
+      "AUS",
+      "L",
+      10
+    ],
+    "AUS-L03": [
+      "AUS",
+      "L",
+      5
+    ],
+    "AUS-L04": [
+      "AUS",
+      "L",
+      5
+    ],
+    "AUS-L05": [
+      "AUS",
+      "L",
+      2
+    ],
+    "AUS-L06": [
+      "AUS",
+      "L",
+      2
+    ],
+    "AUS-L07": [
+      "AUS",
+      "L",
+      1
+    ],
+    "AUS-L08": [
+      "AUS",
+      "L",
+      1
+    ],
+    "AUS-G01": [
+      "AUS",
+      "G",
+      1
+    ],
+    "MEX-E01": [
+      "MEX",
+      "E",
+      1
+    ],
+    "MEX-E02": [
+      "MEX",
+      "E",
+      1
+    ],
+    "MEX-T01": [
+      "MEX",
+      "T",
+      2
+    ],
+    "MEX-T02": [
+      "MEX",
+      "T",
+      1
+    ],
+    "MEX-D01": [
+      "MEX",
+      "D",
+      1
+    ],
+    "MEX-W01": [
+      "MEX",
+      "W",
+      2
+    ],
+    "MEX-W02": [
+      "MEX",
+      "W",
+      1
+    ],
+    "MEX-W03": [
+      "MEX",
+      "W",
+      1
+    ],
+    "MEX-F01": [
+      "MEX",
+      "F",
+      2
+    ],
+    "MEX-F02": [
+      "MEX",
+      "F",
+      1
+    ],
+    "MEX-F03": [
+      "MEX",
+      "F",
+      1
+    ],
+    "MEX-L01": [
+      "MEX",
+      "L",
+      5
+    ],
+    "MEX-L02": [
+      "MEX",
+      "L",
+      2
+    ],
+    "MEX-L03": [
+      "MEX",
+      "L",
+      2
+    ],
+    "MEX-L04": [
+      "MEX",
+      "L",
+      1
+    ],
+    "MEX-G01": [
+      "MEX",
+      "G",
+      2
+    ],
+    "MEX-G02": [
+      "MEX",
+      "G",
+      1
+    ],
+    "MEX-G03": [
+      "MEX",
+      "G",
+      1
+    ],
+    "KAZ-E01": [
+      "KAZ",
+      "E",
+      1
+    ],
+    "KAZ-T01": [
+      "KAZ",
+      "T",
+      1
+    ],
+    "KAZ-D01": [
+      "KAZ",
+      "D",
+      1
+    ],
+    "KAZ-W01": [
+      "KAZ",
+      "W",
+      1
+    ],
+    "KAZ-F01": [
+      "KAZ",
+      "F",
+      2
+    ],
+    "KAZ-F02": [
+      "KAZ",
+      "F",
+      1
+    ],
+    "KAZ-L01": [
+      "KAZ",
+      "L",
+      10
+    ],
+    "KAZ-L02": [
+      "KAZ",
+      "L",
+      5
+    ],
+    "KAZ-L03": [
+      "KAZ",
+      "L",
+      2
+    ],
+    "KAZ-L04": [
+      "KAZ",
+      "L",
+      2
+    ],
+    "KAZ-L05": [
+      "KAZ",
+      "L",
+      1
+    ],
+    "KAZ-L06": [
+      "KAZ",
+      "L",
+      1
+    ],
+    "KAZ-G01": [
+      "KAZ",
+      "G",
+      1
+    ],
+    "IDN-E01": [
+      "IDN",
+      "E",
+      1
+    ],
+    "IDN-E02": [
+      "IDN",
+      "E",
+      1
+    ],
+    "IDN-T01": [
+      "IDN",
+      "T",
+      1
+    ],
+    "IDN-D01": [
+      "IDN",
+      "D",
+      1
+    ],
+    "IDN-W01": [
+      "IDN",
+      "W",
+      5
+    ],
+    "IDN-W02": [
+      "IDN",
+      "W",
+      2
+    ],
+    "IDN-W03": [
+      "IDN",
+      "W",
+      2
+    ],
+    "IDN-W04": [
+      "IDN",
+      "W",
+      1
+    ],
+    "IDN-F01": [
+      "IDN",
+      "F",
+      5
+    ],
+    "IDN-F02": [
+      "IDN",
+      "F",
+      2
+    ],
+    "IDN-F03": [
+      "IDN",
+      "F",
+      1
+    ],
+    "IDN-F04": [
+      "IDN",
+      "F",
+      1
+    ],
+    "IDN-L01": [
+      "IDN",
+      "L",
+      2
+    ],
+    "IDN-L02": [
+      "IDN",
+      "L",
+      2
+    ],
+    "IDN-L03": [
+      "IDN",
+      "L",
+      1
+    ],
+    "IDN-G01": [
+      "IDN",
+      "G",
+      2
+    ],
+    "IDN-G02": [
+      "IDN",
+      "G",
+      1
+    ],
+    "COD-E01": [
+      "COD",
+      "E",
+      1
+    ],
+    "COD-T01": [
+      "COD",
+      "T",
+      1
+    ],
+    "COD-D01": [
+      "COD",
+      "D",
+      1
+    ],
+    "COD-W01": [
+      "COD",
+      "W",
+      2
+    ],
+    "COD-W02": [
+      "COD",
+      "W",
+      1
+    ],
+    "COD-F01": [
+      "COD",
+      "F",
+      2
+    ],
+    "COD-F02": [
+      "COD",
+      "F",
+      2
+    ],
+    "COD-F03": [
+      "COD",
+      "F",
+      1
+    ],
+    "COD-L01": [
+      "COD",
+      "L",
+      2
+    ],
+    "COD-L02": [
+      "COD",
+      "L",
+      1
+    ],
+    "COD-L03": [
+      "COD",
+      "L",
+      1
+    ],
+    "COD-G01": [
+      "COD",
+      "G",
+      1
+    ],
+    "IND-E01": [
+      "IND",
+      "E",
+      5
+    ],
+    "IND-E02": [
+      "IND",
+      "E",
+      2
+    ],
+    "IND-E03": [
+      "IND",
+      "E",
+      2
+    ],
+    "IND-E04": [
+      "IND",
+      "E",
+      1
+    ],
+    "IND-T01": [
+      "IND",
+      "T",
+      2
+    ],
+    "IND-T02": [
+      "IND",
+      "T",
+      2
+    ],
+    "IND-T03": [
+      "IND",
+      "T",
+      1
+    ],
+    "IND-D01": [
+      "IND",
+      "D",
+      2
+    ],
+    "IND-D02": [
+      "IND",
+      "D",
+      1
+    ],
+    "IND-D03": [
+      "IND",
+      "D",
+      1
+    ],
+    "IND-W01": [
+      "IND",
+      "W",
+      10
+    ],
+    "IND-W02": [
+      "IND",
+      "W",
+      10
+    ],
+    "IND-W03": [
+      "IND",
+      "W",
+      10
+    ],
+    "IND-W04": [
+      "IND",
+      "W",
+      10
+    ],
+    "IND-W05": [
+      "IND",
+      "W",
+      5
+    ],
+    "IND-W06": [
+      "IND",
+      "W",
+      2
+    ],
+    "IND-W07": [
+      "IND",
+      "W",
+      1
+    ],
+    "IND-W08": [
+      "IND",
+      "W",
+      1
+    ],
+    "IND-F01": [
+      "IND",
+      "F",
+      10
+    ],
+    "IND-F02": [
+      "IND",
+      "F",
+      10
+    ],
+    "IND-F03": [
+      "IND",
+      "F",
+      10
+    ],
+    "IND-F04": [
+      "IND",
+      "F",
+      5
+    ],
+    "IND-F05": [
+      "IND",
+      "F",
+      5
+    ],
+    "IND-F06": [
+      "IND",
+      "F",
+      2
+    ],
+    "IND-F07": [
+      "IND",
+      "F",
+      2
+    ],
+    "IND-F08": [
+      "IND",
+      "F",
+      1
+    ],
+    "IND-F09": [
+      "IND",
+      "F",
+      1
+    ],
+    "IND-L01": [
+      "IND",
+      "L",
+      5
+    ],
+    "IND-L02": [
+      "IND",
+      "L",
+      5
+    ],
+    "IND-L03": [
+      "IND",
+      "L",
+      2
+    ],
+    "IND-L04": [
+      "IND",
+      "L",
+      2
+    ],
+    "IND-L05": [
+      "IND",
+      "L",
+      2
+    ],
+    "IND-L06": [
+      "IND",
+      "L",
+      1
+    ],
+    "IND-L07": [
+      "IND",
+      "L",
+      1
+    ],
+    "IND-G01": [
+      "IND",
+      "G",
+      2
+    ],
+    "IND-G02": [
+      "IND",
+      "G",
+      2
+    ],
+    "IND-G03": [
+      "IND",
+      "G",
+      1
+    ],
+    "SAU-E01": [
+      "SAU",
+      "E",
+      1
+    ],
+    "SAU-E02": [
+      "SAU",
+      "E",
+      1
+    ],
+    "SAU-T01": [
+      "SAU",
+      "T",
+      1
+    ],
+    "SAU-D01": [
+      "SAU",
+      "D",
+      2
+    ],
+    "SAU-D02": [
+      "SAU",
+      "D",
+      1
+    ],
+    "SAU-D03": [
+      "SAU",
+      "D",
+      1
+    ],
+    "SAU-W01": [
+      "SAU",
+      "W",
+      1
+    ],
+    "SAU-F01": [
+      "SAU",
+      "F",
+      1
+    ],
+    "SAU-L01": [
+      "SAU",
+      "L",
+      5
+    ],
+    "SAU-L02": [
+      "SAU",
+      "L",
+      5
+    ],
+    "SAU-L03": [
+      "SAU",
+      "L",
+      2
+    ],
+    "SAU-L04": [
+      "SAU",
+      "L",
+      2
+    ],
+    "SAU-L05": [
+      "SAU",
+      "L",
+      2
+    ],
+    "SAU-L06": [
+      "SAU",
+      "L",
+      1
+    ],
+    "SAU-L07": [
+      "SAU",
+      "L",
+      1
+    ],
+    "SAU-G01": [
+      "SAU",
+      "G",
+      1
+    ],
+    "SAU-G02": [
+      "SAU",
+      "G",
+      1
+    ],
+    "VNM-E01": [
+      "VNM",
+      "E",
+      1
+    ],
+    "VNM-E02": [
+      "VNM",
+      "E",
+      1
+    ],
+    "VNM-T01": [
+      "VNM",
+      "T",
+      1
+    ],
+    "VNM-T02": [
+      "VNM",
+      "T",
+      1
+    ],
+    "VNM-D01": [
+      "VNM",
+      "D",
+      1
+    ],
+    "VNM-W01": [
+      "VNM",
+      "W",
+      2
+    ],
+    "VNM-W02": [
+      "VNM",
+      "W",
+      1
+    ],
+    "VNM-F01": [
+      "VNM",
+      "F",
+      2
+    ],
+    "VNM-F02": [
+      "VNM",
+      "F",
+      2
+    ],
+    "VNM-F03": [
+      "VNM",
+      "F",
+      1
+    ],
+    "VNM-F04": [
+      "VNM",
+      "F",
+      1
+    ],
+    "VNM-L01": [
+      "VNM",
+      "L",
+      1
+    ],
+    "VNM-G01": [
+      "VNM",
+      "G",
+      1
+    ],
+    "BRA-E01": [
+      "BRA",
+      "E",
+      2
+    ],
+    "BRA-E02": [
+      "BRA",
+      "E",
+      1
+    ],
+    "BRA-E03": [
+      "BRA",
+      "E",
+      1
+    ],
+    "BRA-T01": [
+      "BRA",
+      "T",
+      2
+    ],
+    "BRA-T02": [
+      "BRA",
+      "T",
+      2
+    ],
+    "BRA-T03": [
+      "BRA",
+      "T",
+      1
+    ],
+    "BRA-D01": [
+      "BRA",
+      "D",
+      1
+    ],
+    "BRA-W01": [
+      "BRA",
+      "W",
+      2
+    ],
+    "BRA-W02": [
+      "BRA",
+      "W",
+      2
+    ],
+    "BRA-W03": [
+      "BRA",
+      "W",
+      2
+    ],
+    "BRA-W04": [
+      "BRA",
+      "W",
+      1
+    ],
+    "BRA-F01": [
+      "BRA",
+      "F",
+      5
+    ],
+    "BRA-F02": [
+      "BRA",
+      "F",
+      5
+    ],
+    "BRA-F03": [
+      "BRA",
+      "F",
+      2
+    ],
+    "BRA-F04": [
+      "BRA",
+      "F",
+      2
+    ],
+    "BRA-F05": [
+      "BRA",
+      "F",
+      1
+    ],
+    "BRA-F06": [
+      "BRA",
+      "F",
+      1
+    ],
+    "BRA-L01": [
+      "BRA",
+      "L",
+      10
+    ],
+    "BRA-L02": [
+      "BRA",
+      "L",
+      5
+    ],
+    "BRA-L03": [
+      "BRA",
+      "L",
+      5
+    ],
+    "BRA-L04": [
+      "BRA",
+      "L",
+      2
+    ],
+    "BRA-L05": [
+      "BRA",
+      "L",
+      1
+    ],
+    "BRA-L06": [
+      "BRA",
+      "L",
+      1
+    ],
+    "BRA-G01": [
+      "BRA",
+      "G",
+      2
+    ],
+    "BRA-G02": [
+      "BRA",
+      "G",
+      1
+    ],
+    "FRA-E01": [
+      "FRA",
+      "E",
+      2
+    ],
+    "FRA-E02": [
+      "FRA",
+      "E",
+      1
+    ],
+    "FRA-T01": [
+      "FRA",
+      "T",
+      2
+    ],
+    "FRA-T02": [
+      "FRA",
+      "T",
+      1
+    ],
+    "FRA-D01": [
+      "FRA",
+      "D",
+      2
+    ],
+    "FRA-D02": [
+      "FRA",
+      "D",
+      1
+    ],
+    "FRA-W01": [
+      "FRA",
+      "W",
+      1
+    ],
+    "FRA-W02": [
+      "FRA",
+      "W",
+      1
+    ],
+    "FRA-F01": [
+      "FRA",
+      "F",
+      2
+    ],
+    "FRA-F02": [
+      "FRA",
+      "F",
+      2
+    ],
+    "FRA-F03": [
+      "FRA",
+      "F",
+      1
+    ],
+    "FRA-F04": [
+      "FRA",
+      "F",
+      1
+    ],
+    "FRA-L01": [
+      "FRA",
+      "L",
+      2
+    ],
+    "FRA-L02": [
+      "FRA",
+      "L",
+      1
+    ],
+    "FRA-G01": [
+      "FRA",
+      "G",
+      2
+    ],
+    "FRA-G02": [
+      "FRA",
+      "G",
+      1
+    ],
+    "UKR-E01": [
+      "UKR",
+      "E",
+      1
+    ],
+    "UKR-T01": [
+      "UKR",
+      "T",
+      1
+    ],
+    "UKR-D01": [
+      "UKR",
+      "D",
+      2
+    ],
+    "UKR-D02": [
+      "UKR",
+      "D",
+      1
+    ],
+    "UKR-W01": [
+      "UKR",
+      "W",
+      1
+    ],
+    "UKR-F01": [
+      "UKR",
+      "F",
+      2
+    ],
+    "UKR-F02": [
+      "UKR",
+      "F",
+      2
+    ],
+    "UKR-F03": [
+      "UKR",
+      "F",
+      2
+    ],
+    "UKR-F04": [
+      "UKR",
+      "F",
+      1
+    ],
+    "UKR-F05": [
+      "UKR",
+      "F",
+      1
+    ],
+    "UKR-L01": [
+      "UKR",
+      "L",
+      2
+    ],
+    "UKR-L02": [
+      "UKR",
+      "L",
+      1
+    ],
+    "UKR-L03": [
+      "UKR",
+      "L",
+      1
+    ],
+    "UKR-G01": [
+      "UKR",
+      "G",
+      1
+    ],
+    "CUB-E01": [
+      "CUB",
+      "E",
+      1
+    ],
+    "CUB-T01": [
+      "CUB",
+      "T",
+      1
+    ],
+    "CUB-D01": [
+      "CUB",
+      "D",
+      1
+    ],
+    "CUB-W01": [
+      "CUB",
+      "W",
+      1
+    ],
+    "CUB-F01": [
+      "CUB",
+      "F",
+      1
+    ],
+    "CUB-L01": [
+      "CUB",
+      "L",
+      1
+    ],
+    "CUB-G01": [
+      "CUB",
+      "G",
+      1
+    ],
+    "ARG-E01": [
+      "ARG",
+      "E",
+      1
+    ],
+    "ARG-T01": [
+      "ARG",
+      "T",
+      1
+    ],
+    "ARG-D01": [
+      "ARG",
+      "D",
+      1
+    ],
+    "ARG-W01": [
+      "ARG",
+      "W",
+      1
+    ],
+    "ARG-W02": [
+      "ARG",
+      "W",
+      1
+    ],
+    "ARG-F01": [
+      "ARG",
+      "F",
+      5
+    ],
+    "ARG-F02": [
+      "ARG",
+      "F",
+      2
+    ],
+    "ARG-F03": [
+      "ARG",
+      "F",
+      1
+    ],
+    "ARG-F04": [
+      "ARG",
+      "F",
+      1
+    ],
+    "ARG-L01": [
+      "ARG",
+      "L",
+      2
+    ],
+    "ARG-L02": [
+      "ARG",
+      "L",
+      2
+    ],
+    "ARG-L03": [
+      "ARG",
+      "L",
+      2
+    ],
+    "ARG-L04": [
+      "ARG",
+      "L",
+      1
+    ],
+    "ARG-L05": [
+      "ARG",
+      "L",
+      1
+    ],
+    "ARG-G01": [
+      "ARG",
+      "G",
+      1
+    ],
+    "TUR-E01": [
+      "TUR",
+      "E",
+      1
+    ],
+    "TUR-E02": [
+      "TUR",
+      "E",
+      1
+    ],
+    "TUR-T01": [
+      "TUR",
+      "T",
+      1
+    ],
+    "TUR-T02": [
+      "TUR",
+      "T",
+      1
+    ],
+    "TUR-D01": [
+      "TUR",
+      "D",
+      1
+    ],
+    "TUR-W01": [
+      "TUR",
+      "W",
+      2
+    ],
+    "TUR-W02": [
+      "TUR",
+      "W",
+      1
+    ],
+    "TUR-F01": [
+      "TUR",
+      "F",
+      2
+    ],
+    "TUR-F02": [
+      "TUR",
+      "F",
+      2
+    ],
+    "TUR-F03": [
+      "TUR",
+      "F",
+      1
+    ],
+    "TUR-L01": [
+      "TUR",
+      "L",
+      2
+    ],
+    "TUR-L02": [
+      "TUR",
+      "L",
+      1
+    ],
+    "TUR-L03": [
+      "TUR",
+      "L",
+      1
+    ],
+    "TUR-G01": [
+      "TUR",
+      "G",
+      1
+    ],
+    "TUR-G02": [
+      "TUR",
+      "G",
+      1
+    ],
+    "ITA-E01": [
+      "ITA",
+      "E",
+      1
+    ],
+    "ITA-T01": [
+      "ITA",
+      "T",
+      1
+    ],
+    "ITA-T02": [
+      "ITA",
+      "T",
+      1
+    ],
+    "ITA-D01": [
+      "ITA",
+      "D",
+      1
+    ],
+    "ITA-D02": [
+      "ITA",
+      "D",
+      1
+    ],
+    "ITA-W01": [
+      "ITA",
+      "W",
+      1
+    ],
+    "ITA-W02": [
+      "ITA",
+      "W",
+      1
+    ],
+    "ITA-F01": [
+      "ITA",
+      "F",
+      1
+    ],
+    "ITA-F02": [
+      "ITA",
+      "F",
+      1
+    ],
+    "ITA-L01": [
+      "ITA",
+      "L",
+      1
+    ],
+    "ITA-G01": [
+      "ITA",
+      "G",
+      2
+    ],
+    "ITA-G02": [
+      "ITA",
+      "G",
+      1
+    ],
+    "ITA-G03": [
+      "ITA",
+      "G",
+      1
+    ],
+    "NER-E01": [
+      "NER",
+      "E",
+      1
+    ],
+    "NER-T01": [
+      "NER",
+      "T",
+      1
+    ],
+    "NER-D01": [
+      "NER",
+      "D",
+      1
+    ],
+    "NER-W01": [
+      "NER",
+      "W",
+      1
+    ],
+    "NER-F01": [
+      "NER",
+      "F",
+      1
+    ],
+    "NER-L01": [
+      "NER",
+      "L",
+      2
+    ],
+    "NER-L02": [
+      "NER",
+      "L",
+      2
+    ],
+    "NER-L03": [
+      "NER",
+      "L",
+      1
+    ],
+    "NER-G01": [
+      "NER",
+      "G",
+      1
+    ],
+    "AGO-E01": [
+      "AGO",
+      "E",
+      1
+    ],
+    "AGO-T01": [
+      "AGO",
+      "T",
+      1
+    ],
+    "AGO-D01": [
+      "AGO",
+      "D",
+      1
+    ],
+    "AGO-W01": [
+      "AGO",
+      "W",
+      1
+    ],
+    "AGO-F01": [
+      "AGO",
+      "F",
+      1
+    ],
+    "AGO-F02": [
+      "AGO",
+      "F",
+      1
+    ],
+    "AGO-L01": [
+      "AGO",
+      "L",
+      2
+    ],
+    "AGO-L02": [
+      "AGO",
+      "L",
+      2
+    ],
+    "AGO-L03": [
+      "AGO",
+      "L",
+      1
+    ],
+    "AGO-G01": [
+      "AGO",
+      "G",
+      1
+    ],
+    "KEN-E01": [
+      "KEN",
+      "E",
+      1
+    ],
+    "KEN-T01": [
+      "KEN",
+      "T",
+      1
+    ],
+    "KEN-D01": [
+      "KEN",
+      "D",
+      1
+    ],
+    "KEN-W01": [
+      "KEN",
+      "W",
+      1
+    ],
+    "KEN-W02": [
+      "KEN",
+      "W",
+      1
+    ],
+    "KEN-F01": [
+      "KEN",
+      "F",
+      1
+    ],
+    "KEN-L01": [
+      "KEN",
+      "L",
+      2
+    ],
+    "KEN-L02": [
+      "KEN",
+      "L",
+      1
+    ],
+    "KEN-G01": [
+      "KEN",
+      "G",
+      1
+    ],
+    "NGA-E01": [
+      "NGA",
+      "E",
+      1
+    ],
+    "NGA-T01": [
+      "NGA",
+      "T",
+      1
+    ],
+    "NGA-D01": [
+      "NGA",
+      "D",
+      1
+    ],
+    "NGA-W01": [
+      "NGA",
+      "W",
+      2
+    ],
+    "NGA-W02": [
+      "NGA",
+      "W",
+      2
+    ],
+    "NGA-W03": [
+      "NGA",
+      "W",
+      2
+    ],
+    "NGA-W04": [
+      "NGA",
+      "W",
+      1
+    ],
+    "NGA-F01": [
+      "NGA",
+      "F",
+      5
+    ],
+    "NGA-F02": [
+      "NGA",
+      "F",
+      5
+    ],
+    "NGA-F03": [
+      "NGA",
+      "F",
+      2
+    ],
+    "NGA-F04": [
+      "NGA",
+      "F",
+      2
+    ],
+    "NGA-F05": [
+      "NGA",
+      "F",
+      2
+    ],
+    "NGA-F06": [
+      "NGA",
+      "F",
+      1
+    ],
+    "NGA-L01": [
+      "NGA",
+      "L",
+      2
+    ],
+    "NGA-L02": [
+      "NGA",
+      "L",
+      2
+    ],
+    "NGA-L03": [
+      "NGA",
+      "L",
+      2
+    ],
+    "NGA-L04": [
+      "NGA",
+      "L",
+      1
+    ],
+    "NGA-G01": [
+      "NGA",
+      "G",
+      1
+    ],
+    "ZAF-E01": [
+      "ZAF",
+      "E",
+      1
+    ],
+    "ZAF-T01": [
+      "ZAF",
+      "T",
+      1
+    ],
+    "ZAF-D01": [
+      "ZAF",
+      "D",
+      1
+    ],
+    "ZAF-W01": [
+      "ZAF",
+      "W",
+      1
+    ],
+    "ZAF-W02": [
+      "ZAF",
+      "W",
+      1
+    ],
+    "ZAF-F01": [
+      "ZAF",
+      "F",
+      1
+    ],
+    "ZAF-F02": [
+      "ZAF",
+      "F",
+      1
+    ],
+    "ZAF-L01": [
+      "ZAF",
+      "L",
+      5
+    ],
+    "ZAF-L02": [
+      "ZAF",
+      "L",
+      2
+    ],
+    "ZAF-L03": [
+      "ZAF",
+      "L",
+      2
+    ],
+    "ZAF-L04": [
+      "ZAF",
+      "L",
+      1
+    ],
+    "ZAF-G01": [
+      "ZAF",
+      "G",
+      1
+    ],
+    "SDN-E01": [
+      "SDN",
+      "E",
+      1
+    ],
+    "SDN-T01": [
+      "SDN",
+      "T",
+      1
+    ],
+    "SDN-D01": [
+      "SDN",
+      "D",
+      1
+    ],
+    "SDN-W01": [
+      "SDN",
+      "W",
+      1
+    ],
+    "SDN-F01": [
+      "SDN",
+      "F",
+      1
+    ],
+    "SDN-L01": [
+      "SDN",
+      "L",
+      5
+    ],
+    "SDN-L02": [
+      "SDN",
+      "L",
+      2
+    ],
+    "SDN-L03": [
+      "SDN",
+      "L",
+      2
+    ],
+    "SDN-L04": [
+      "SDN",
+      "L",
+      1
+    ],
+    "SDN-L05": [
+      "SDN",
+      "L",
+      1
+    ],
+    "SDN-G01": [
+      "SDN",
+      "G",
+      1
+    ],
+    "CHN-E01": [
+      "CHN",
+      "E",
+      10
+    ],
+    "CHN-E02": [
+      "CHN",
+      "E",
+      10
+    ],
+    "CHN-E03": [
+      "CHN",
+      "E",
+      10
+    ],
+    "CHN-E04": [
+      "CHN",
+      "E",
+      10
+    ],
+    "CHN-E05": [
+      "CHN",
+      "E",
+      5
+    ],
+    "CHN-E06": [
+      "CHN",
+      "E",
+      2
+    ],
+    "CHN-E07": [
+      "CHN",
+      "E",
+      2
+    ],
+    "CHN-E08": [
+      "CHN",
+      "E",
+      1
+    ],
+    "CHN-T01": [
+      "CHN",
+      "T",
+      10
+    ],
+    "CHN-T02": [
+      "CHN",
+      "T",
+      10
+    ],
+    "CHN-T03": [
+      "CHN",
+      "T",
+      10
+    ],
+    "CHN-T04": [
+      "CHN",
+      "T",
+      10
+    ],
+    "CHN-T05": [
+      "CHN",
+      "T",
+      10
+    ],
+    "CHN-T06": [
+      "CHN",
+      "T",
+      5
+    ],
+    "CHN-T07": [
+      "CHN",
+      "T",
+      5
+    ],
+    "CHN-T08": [
+      "CHN",
+      "T",
+      2
+    ],
+    "CHN-T09": [
+      "CHN",
+      "T",
+      2
+    ],
+    "CHN-T10": [
+      "CHN",
+      "T",
+      2
+    ],
+    "CHN-T11": [
+      "CHN",
+      "T",
+      1
+    ],
+    "CHN-D01": [
+      "CHN",
+      "D",
+      5
+    ],
+    "CHN-D02": [
+      "CHN",
+      "D",
+      5
+    ],
+    "CHN-D03": [
+      "CHN",
+      "D",
+      2
+    ],
+    "CHN-D04": [
+      "CHN",
+      "D",
+      2
+    ],
+    "CHN-D05": [
+      "CHN",
+      "D",
+      1
+    ],
+    "CHN-D06": [
+      "CHN",
+      "D",
+      1
+    ],
+    "CHN-W01": [
+      "CHN",
+      "W",
+      10
+    ],
+    "CHN-W02": [
+      "CHN",
+      "W",
+      10
+    ],
+    "CHN-W03": [
+      "CHN",
+      "W",
+      10
+    ],
+    "CHN-W04": [
+      "CHN",
+      "W",
+      10
+    ],
+    "CHN-W05": [
+      "CHN",
+      "W",
+      5
+    ],
+    "CHN-W06": [
+      "CHN",
+      "W",
+      2
+    ],
+    "CHN-W07": [
+      "CHN",
+      "W",
+      1
+    ],
+    "CHN-W08": [
+      "CHN",
+      "W",
+      1
+    ],
+    "CHN-F01": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F02": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F03": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F04": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F05": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F06": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F07": [
+      "CHN",
+      "F",
+      10
+    ],
+    "CHN-F08": [
+      "CHN",
+      "F",
+      5
+    ],
+    "CHN-F09": [
+      "CHN",
+      "F",
+      2
+    ],
+    "CHN-F10": [
+      "CHN",
+      "F",
+      2
+    ],
+    "CHN-F11": [
+      "CHN",
+      "F",
+      1
+    ],
+    "CHN-L01": [
+      "CHN",
+      "L",
+      10
+    ],
+    "CHN-L02": [
+      "CHN",
+      "L",
+      10
+    ],
+    "CHN-L03": [
+      "CHN",
+      "L",
+      10
+    ],
+    "CHN-L04": [
+      "CHN",
+      "L",
+      5
+    ],
+    "CHN-L05": [
+      "CHN",
+      "L",
+      2
+    ],
+    "CHN-L06": [
+      "CHN",
+      "L",
+      1
+    ],
+    "CHN-L07": [
+      "CHN",
+      "L",
+      1
+    ],
+    "CHN-G01": [
+      "CHN",
+      "G",
+      10
+    ],
+    "CHN-G02": [
+      "CHN",
+      "G",
+      10
+    ],
+    "CHN-G03": [
+      "CHN",
+      "G",
+      10
+    ],
+    "CHN-G04": [
+      "CHN",
+      "G",
+      5
+    ],
+    "CHN-G05": [
+      "CHN",
+      "G",
+      5
+    ],
+    "CHN-G06": [
+      "CHN",
+      "G",
+      2
+    ],
+    "CHN-G07": [
+      "CHN",
+      "G",
+      2
+    ],
+    "CHN-G08": [
+      "CHN",
+      "G",
+      2
+    ],
+    "CHN-G09": [
+      "CHN",
+      "G",
+      1
+    ],
+    "USA-E01": [
+      "USA",
+      "E",
+      10
+    ],
+    "USA-E02": [
+      "USA",
+      "E",
+      5
+    ],
+    "USA-E03": [
+      "USA",
+      "E",
+      2
+    ],
+    "USA-E04": [
+      "USA",
+      "E",
+      2
+    ],
+    "USA-E05": [
+      "USA",
+      "E",
+      2
+    ],
+    "USA-E06": [
+      "USA",
+      "E",
+      1
+    ],
+    "USA-T01": [
+      "USA",
+      "T",
+      5
+    ],
+    "USA-T02": [
+      "USA",
+      "T",
+      2
+    ],
+    "USA-T03": [
+      "USA",
+      "T",
+      2
+    ],
+    "USA-T04": [
+      "USA",
+      "T",
+      2
+    ],
+    "USA-T05": [
+      "USA",
+      "T",
+      1
+    ],
+    "USA-T06": [
+      "USA",
+      "T",
+      1
+    ],
+    "USA-D01": [
+      "USA",
+      "D",
+      10
+    ],
+    "USA-D02": [
+      "USA",
+      "D",
+      10
+    ],
+    "USA-D03": [
+      "USA",
+      "D",
+      10
+    ],
+    "USA-D04": [
+      "USA",
+      "D",
+      10
+    ],
+    "USA-D05": [
+      "USA",
+      "D",
+      5
+    ],
+    "USA-D06": [
+      "USA",
+      "D",
+      2
+    ],
+    "USA-D07": [
+      "USA",
+      "D",
+      2
+    ],
+    "USA-D08": [
+      "USA",
+      "D",
+      1
+    ],
+    "USA-W01": [
+      "USA",
+      "W",
+      5
+    ],
+    "USA-W02": [
+      "USA",
+      "W",
+      2
+    ],
+    "USA-W03": [
+      "USA",
+      "W",
+      2
+    ],
+    "USA-W04": [
+      "USA",
+      "W",
+      1
+    ],
+    "USA-W05": [
+      "USA",
+      "W",
+      1
+    ],
+    "USA-F01": [
+      "USA",
+      "F",
+      10
+    ],
+    "USA-F02": [
+      "USA",
+      "F",
+      10
+    ],
+    "USA-F03": [
+      "USA",
+      "F",
+      10
+    ],
+    "USA-F04": [
+      "USA",
+      "F",
+      5
+    ],
+    "USA-F05": [
+      "USA",
+      "F",
+      5
+    ],
+    "USA-F06": [
+      "USA",
+      "F",
+      2
+    ],
+    "USA-F07": [
+      "USA",
+      "F",
+      2
+    ],
+    "USA-F08": [
+      "USA",
+      "F",
+      2
+    ],
+    "USA-F09": [
+      "USA",
+      "F",
+      1
+    ],
+    "USA-F10": [
+      "USA",
+      "F",
+      1
+    ],
+    "USA-L01": [
+      "USA",
+      "L",
+      10
+    ],
+    "USA-L02": [
+      "USA",
+      "L",
+      10
+    ],
+    "USA-L03": [
+      "USA",
+      "L",
+      10
+    ],
+    "USA-L04": [
+      "USA",
+      "L",
+      5
+    ],
+    "USA-L05": [
+      "USA",
+      "L",
+      2
+    ],
+    "USA-L06": [
+      "USA",
+      "L",
+      2
+    ],
+    "USA-L07": [
+      "USA",
+      "L",
+      2
+    ],
+    "USA-L08": [
+      "USA",
+      "L",
+      1
+    ],
+    "USA-G01": [
+      "USA",
+      "G",
+      10
+    ],
+    "USA-G02": [
+      "USA",
+      "G",
+      10
+    ],
+    "USA-G03": [
+      "USA",
+      "G",
+      5
+    ],
+    "USA-G04": [
+      "USA",
+      "G",
+      2
+    ],
+    "USA-G05": [
+      "USA",
+      "G",
+      1
+    ],
+    "USA-G06": [
+      "USA",
+      "G",
+      1
+    ],
+    "FSM-WB": [
+      "FSM",
+      "W",
+      4
+    ],
+    "FSM-FB": [
+      "FSM",
+      "F",
+      4
+    ],
+    "GBR-TB": [
+      "GBR",
+      "T",
+      2
+    ],
+    "GBR-FB": [
+      "GBR",
+      "F",
+      2
+    ],
+    "ISR-WB": [
+      "ISR",
+      "W",
+      4
+    ],
+    "ISR-GB": [
+      "ISR",
+      "G",
+      4
+    ],
+    "ESP-LB": [
+      "ESP",
+      "L",
+      4
+    ],
+    "ESP-FB": [
+      "ESP",
+      "F",
+      4
+    ],
+    "COD-LB": [
+      "COD",
+      "L",
+      2
+    ],
+    "COD-FB": [
+      "COD",
+      "F",
+      2
+    ],
+    "VNM-TB": [
+      "VNM",
+      "T",
+      2
+    ],
+    "VNM-FB": [
+      "VNM",
+      "F",
+      2
+    ],
+    "FRA-TB": [
+      "FRA",
+      "T",
+      2
+    ],
+    "FRA-FB": [
+      "FRA",
+      "F",
+      2
+    ],
+    "UKR-LB": [
+      "UKR",
+      "L",
+      2
+    ],
+    "UKR-FB": [
+      "UKR",
+      "F",
+      2
+    ],
+    "CUB-WB": [
+      "CUB",
+      "W",
+      4
+    ],
+    "CUB-LB": [
+      "CUB",
+      "L",
+      4
+    ],
+    "ARG-LB": [
+      "ARG",
+      "L",
+      2
+    ],
+    "ARG-FB": [
+      "ARG",
+      "F",
+      2
+    ],
+    "TUR-WB": [
+      "TUR",
+      "W",
+      2
+    ],
+    "TUR-FB": [
+      "TUR",
+      "F",
+      2
+    ],
+    "ITA-TB": [
+      "ITA",
+      "T",
+      4
+    ],
+    "ITA-GB": [
+      "ITA",
+      "G",
+      4
+    ],
+    "NER-LB": [
+      "NER",
+      "L",
+      4
+    ],
+    "NER-GB": [
+      "NER",
+      "G",
+      4
+    ],
+    "AGO-LB": [
+      "AGO",
+      "L",
+      4
+    ],
+    "AGO-FB": [
+      "AGO",
+      "F",
+      4
+    ],
+    "KEN-WB": [
+      "KEN",
+      "W",
+      4
+    ],
+    "KEN-LB": [
+      "KEN",
+      "L",
+      4
+    ],
+    "ZAF-WB": [
+      "ZAF",
+      "W",
+      2
+    ],
+    "ZAF-LB": [
+      "ZAF",
+      "L",
+      2
+    ],
+    "SDN-WB": [
+      "SDN",
+      "W",
+      2
+    ],
+    "SDN-LB": [
+      "SDN",
+      "L",
+      2
+    ]
+  },
+  "nonTradable": [
+    "W",
+    "L"
+  ],
+  "upgrades": {
+    "startLevel": 1,
+    "maxLevel": 5,
+    "engines": {
+      "E": {
+        "label": "Energy production",
+        "costs": {
+          "L": 1,
+          "T": 1
+        }
+      },
+      "G": {
+        "label": "Manufacturing capacity",
+        "costs": {
+          "T": 1,
+          "W": 1
+        }
+      },
+      "F": {
+        "label": "Food production",
+        "costs": {
+          "L": 1,
+          "E": 1
+        }
+      },
+      "T": {
+        "label": "Technological advancement",
+        "costs": {
+          "E": 1,
+          "W": 1
+        }
+      },
+      "D": {
+        "label": "Military-industrial complex",
+        "costs": {
+          "T": 1,
+          "W": 1
+        }
+      }
+    }
+  }
+}

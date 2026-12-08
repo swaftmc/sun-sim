@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assembly Exchange | Trade desk</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="exchange.css">
+</head>
+<body><main><header class="mast">
+  <div class="bar">
+    <div class="brand"><img src="favicon.svg" alt="" width="36" height="36"><span>Assembly <b>Exchange</b></span></div>
+    <nav aria-label="Desk sections"><button data-page="trade" aria-current="page">Trade desk</button><button data-page="needs">Wallets</button><button data-page="upgrades">Upgrades</button><button data-page="results">Results</button><button data-page="history">History</button><button data-page="admin">Admin</button></nav>
+    <a class="print" href="/delegation-cards.pdf" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM16 11h2"/></svg>Print cards</a>
+  </div>
+</header>
+<div class="workspace">
+  <div class="topline"><div class="operators"><span class="round"><i></i><span id="roundInfo">Loading desk</span></span></div><div class="row"><button class="textbtn" id="logout">Log out</button><button class="textbtn" id="finish" disabled>End round</button></div></div>
+  <div id="connection" class="connection" hidden><p id="system" role="alert"></p><button id="retry" class="small">Reconnect</button></div>
+  <p id="note" class="feedback" role="status" hidden></p>
+  <section id="trade" aria-labelledby="tradeTitle">
+    <div class="pagehead"><div class="eyebrow">UN simulation</div><h1 id="tradeTitle">Trade desk</h1><p>Scan two delegation cards to trade resources. Manpower and Land cannot be traded; spend them on engine upgrades. Every device at the desk sees the same live balances.</p></div>
+    <div class="deskgrid">
+      <div class="panel formbox">
+        <div class="row spread"><h2 id="entryTitle">New trade</h2><button class="textbtn" id="quickTab" aria-pressed="false">Type a deal</button><button class="textbtn" id="guidedTab" aria-pressed="true" hidden>Use cards or lists</button></div>
+        <div aria-live="polite" id="closedMessage" hidden>This round has ended. Open Results to see the final scores.</div>
+        <form id="dealForm" autocomplete="off" novalidate>
+          <div id="guided">
+            <div class="scanbar"><div><span class="scanmark" aria-hidden="true">⌗</span><span>Barcode scanner works anywhere · sender first, partner second.</span></div><button id="scanPair" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" width="17" height="17"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M6 12h12"/></svg>Scan two cards</button></div>
+            <div class="legs" id="legs"></div>
+          </div>
+          <div id="quick" class="quick" hidden><label for="sentence">Deal in one line</label><input id="sentence" spellcheck="false" placeholder="Germany 2 energy + 1 food for Japan 1 goods"><p class="hint">Separate several resources with <strong>+</strong>. For a gift, try <strong>Japan 1 food to Germany</strong>.</p></div>
+          <datalist id="roster"></datalist>
+          <div id="preview" class="notice" aria-live="polite" hidden></div>
+          <div class="formfooter"><span class="hint" id="entryHint">Choose both countries or scan their cards.</span><button id="record" class="primary" type="submit" disabled>Record trade <span aria-hidden="true">→</span></button></div>
+        </form>
+        <div id="lastArea" class="last" hidden><div class="row spread"><div><p class="eyebrow">Last trade</p><p id="last"></p></div><button id="undo" class="small">Undo last trade</button></div></div>
+      </div>
+      <aside class="panel walletpanel">
+        <div class="row spread"><h2>Country wallet</h2><select id="walletChoice" class="walletchoice" aria-label="Preview a country wallet"></select></div>
+        <div class="creditcard"><i class="contours" aria-hidden="true"></i><div class="cccontent"><div class="cchead"><span>ASSEMBLY EXCHANGE</span><span id="cardCode"></span></div><div class="ccfoot"><div><strong id="cardName"></strong><div id="cardDelegate"></div></div><img width="59" height="59" id="cardQr" alt="Country card QR code"></div></div></div>
+        <div class="project"><p class="eyebrow">Delegation project</p><h3 id="cardProject"></h3><div id="cardGoals"></div></div>
+        <button type="button" class="walletlink" id="viewWallet">View full wallet <span aria-hidden="true">→</span></button>
+      </aside>
+    </div>
+  </section>
+  <section id="needs" hidden><div class="pagehead"><div class="eyebrow">Delegations</div><h1>Country wallets</h1><p>See what each delegation holds and what it still needs to finish its project.</p></div>
+    <div class="panel flow"><div class="row spread"><h2>Wallet details</h2><select id="country" aria-label="Choose a delegation"></select></div><div id="goals"></div>
+    <div class="scroll"><table><thead><tr><th>Resource</th><th class="num">Base</th><th class="num">Game bonus</th><th class="num">Opening</th><th class="num">Now</th></tr></thead><tbody id="balanceRows"></tbody></table></div>
+    <details><summary>Real-world figures and classroom bonuses</summary><p class="hint">The seven resource balances use 2024 figures where available. Each positive figure rounds to at least one unit. Manpower and Land cannot be traded. The smallest starting economies receive extra units of two resources they can offer.</p><div class="scroll"><table><thead><tr><th>Resource</th><th>Real-world measure</th><th>One game unit</th><th>Source</th></tr></thead><tbody id="factRows"></tbody></table></div><button class="small" id="startCsv">Download starting data</button></details></div>
+  </section>
+  <section id="upgrades" hidden><div class="pagehead"><div class="eyebrow">Engine room</div><h1>Upgrades</h1><p>Spend a delegation's own resources to raise an engine. Every level adds one more unit of that resource at the start of each new round.</p></div>
+    <div class="panel flow"><div class="row spread"><h2>Engines</h2><select id="upgradeCountry" aria-label="Choose a delegation"></select></div><div id="engines"></div></div>
+  </section>
+  <section id="results" hidden><div class="pagehead"><div class="eyebrow">UN simulation</div><h1>Round results</h1><p>Each project has two needs. Meeting a need earns one point.</p></div>
+    <div class="panel flow"><div class="row spread"><h2 id="resultTitle">Live results</h2><select id="resultRound" aria-label="Results round"></select></div><p id="scoreSummary" class="notice"></p><div class="row"><button class="small" id="scoreCsv">Download results</button><button class="small" id="resume" hidden>Reopen trading</button><button class="small" id="newRound" hidden>Start a fresh round</button></div><p id="debrief" hidden><strong>Closing question</strong> · Which deal helped your project most, and why?</p><div class="scroll"><table><thead><tr><th>Delegation</th><th>Project</th><th>Needs</th><th class="num">Score</th></tr></thead><tbody id="scores"></tbody></table></div></div>
+  </section>
+  <section id="history" hidden><div class="pagehead"><div class="eyebrow">UN simulation</div><h1>Trade history</h1><p>Follow a resource from its original delegation through every handoff.</p></div>
+    <div class="panel flow"><div class="row spread"><h2>Trade log</h2><select id="historyRound" aria-label="History round"></select></div><div class="row"><select id="filter" aria-label="Filter trades by country"></select><button class="small" id="tradeCsv">Download trade log</button><button class="small" id="resetDesk">Clear history</button></div><div id="logRows"></div></div>
+    <div class="panel flow"><h2>Trace a resource</h2><div class="row"><select id="origin" aria-label="Origin country"></select><select id="kind" aria-label="Resource to trace"></select></div><div id="traceRows"></div><details><summary>Look up a resource lot</summary><div class="row"><input id="serial" aria-label="Resource lot ID" placeholder="e.g. CHN-G01"><button id="traceOld" class="small">Trace ID</button></div><div id="oldReport"></div></details></div>
+  </section>
+  <section id="admin" hidden><div class="pagehead"><div class="eyebrow">Desk control</div><h1>Admin</h1><p>Edit every printed resource lot, download the action log and change the shared desk password. Admin edits are saved in the same Durable Object as the desk.</p></div>
+    <div class="panel flow"><div class="row spread"><h2>Lot editor</h2><select id="adminCountry" aria-label="Choose a delegation"></select></div>
+      <div class="row"><input id="adminFilter" placeholder="Filter by lot ID, resource or printed origin" aria-label="Filter lots"><label class="check"><input type="checkbox" id="adminAll"> Show all printed lots</label><button class="small" id="adminSave" type="button" disabled>Save lot changes</button></div>
+      <p class="hint" id="adminSummary"></p>
+      <div class="scroll adminlots"><table><thead><tr><th>Lot</th><th>Resource</th><th>Printed origin</th><th class="num">Held now</th><th class="num">New count</th></tr></thead><tbody id="adminRows"></tbody></table></div>
+    </div>
+    <div class="panel flow"><div class="row spread"><h2>Action log</h2><button class="small" id="logCsv" type="button">Download log file</button></div><p class="hint">Every login, trade, upgrade, revert, admin edit, round change and reset is timestamped in Durable Object storage.</p><pre id="logPreview" class="logbox"></pre></div>
+    <div class="panel flow"><div class="row spread"><h2>Desk password</h2></div><form id="passwordForm" autocomplete="off"><label for="currentPassword">Current password</label><input id="currentPassword" type="password" autocomplete="current-password" required><label for="nextPassword">New password</label><input id="nextPassword" type="password" autocomplete="new-password" required><label for="confirmPassword">Repeat new password</label><input id="confirmPassword" type="password" autocomplete="new-password" required><button class="primary" type="submit">Change password</button></form><p class="hint" id="passwordNote"></p></div>
+  </section>
+</div>
+<dialog id="login"><form id="loginForm" autocomplete="off"><h2>Desk password</h2><p class="hint">Enter the shared password to open the Assembly Exchange desk.</p><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required><p id="loginNote" class="feedback" role="alert" hidden></p><button class="primary" type="submit">Open desk</button></form></dialog>
+<dialog id="cam"><div class="row spread"><h2 id="camTitle">Scan two cards</h2><button id="closeCam" class="small">Close</button></div><p id="camNote" class="notice" role="status"></p><div id="cameraView" hidden><video id="vid" autoplay playsinline muted></video></div><p id="cameraStatus" class="hint"></p><form id="scanForm" autocomplete="off"><label for="scanInput">USB reader or printed card code</label><div class="scanentry"><input id="scanInput" placeholder="e.g. TO-CHN" spellcheck="false"><button type="submit">Use code</button></div></form></dialog>
+</main>
+<script src="jsQR.js"></script>
+<script type="module" src="desk.js"></script>
+</body></html>
