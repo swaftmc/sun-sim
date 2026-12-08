@@ -6,6 +6,21 @@ Continue the Assembly Exchange project in `C:\Users\taylo\ai-sandbox\sun sim`. D
 
 Assembly Exchange is a classroom UN-simulation trade desk. Students trade printed resource lots between country delegations. The app tracks wallets, multi-resource trades, engine upgrades, round results, history/reverts, and a lot-level admin editor. A Cloudflare Worker serves the app, a Durable Object stores shared state, and `assembly-exchange.html` is a single-file offline build.
 
+## Integration context
+
+This app is one module inside a larger Model UN / United Nations simulation game. Do not treat the trade desk as the whole game. The surrounding game may own the country roster, player assignments, round schedule, scoring, and presentation layer.
+
+Keep these boundaries integration-friendly:
+
+- Stable ISO3 country codes, resource keys, lot IDs (`TO-XXX`), and QR payloads (`?card=XXX`). Other tools may depend on them.
+- Versioned state (`version: 2`) and event-shaped history. Trades, upgrades, reverts, production and admin edits should stay replayable.
+- One Worker + Durable Object per game instance or period. P2 and P3 are already separate instances; future periods should follow the same pattern rather than sharing state.
+- JSON APIs under `/api/*` and the `x-desk-token` session header. Prefer integration through the API over screen-scraping.
+- Per-deployment QR/PDF origins. Printed cards must point at the correct instance.
+- No classroom-specific assumptions in the engine. The roster belongs in data, not in logic.
+
+Before changing the integration surface, ask the teacher for the game contract: how the main game identifies countries/players, starts and ends rounds, reads scores, and authenticates. Do not guess at an external schema.
+
 ## Live deployments
 
 - Period 2: <https://assembly-exchange.swaft.workers.dev/>
@@ -61,6 +76,8 @@ Both live desks are on a clean Round 01.
 - Do not reset live desk state without explicit permission; it erases history.
 - Keep the app usable by a USB keyboard-wedge scanner without focusing an input.
 - Rebuild `public/desk-engine.js` and `assembly-exchange.html` after engine/client changes.
+- Preserve the external integration contract: ISO3 codes, lot IDs, QR URLs, API paths, and state version.
+- Do not couple the engine to one classroom, one period, or one scoring scheme.
 
 ## Commands
 
@@ -83,12 +100,13 @@ npx wrangler dev --port 8792 --local --persist-to .wrangler/test
 
 ## Suggested next work
 
-1. Test the admin lot editor end-to-end on a local Worker, then confirm P3’s roster with the teacher.
-2. Reprint P3 cards from `https://assembly-exchange-p3.swaft.workers.dev/delegation-cards.pdf`; P2 cards remain unchanged.
-3. Decide whether admin should have a separate password. Right now anyone with the site password can edit lots.
-4. Consider expiring login sessions and adding a route-level auth/log test.
-5. Verify both PDFs still contain no Trade Credits after any data change.
-6. Commit and push to `main` only after tests pass.
+1. Ask the teacher for the main UN game’s integration contract before adding adapters or changing the API.
+2. Test the admin lot editor end-to-end on a local Worker, then confirm P3’s roster with the teacher.
+3. Reprint P3 cards from `https://assembly-exchange-p3.swaft.workers.dev/delegation-cards.pdf`; P2 cards remain unchanged.
+4. Decide whether admin should have a separate password. Right now anyone with the site password can edit lots.
+5. Consider expiring login sessions and adding a route-level auth/log test.
+6. Verify both PDFs still contain no Trade Credits after any data change.
+7. Commit and push to `main` only after tests pass.
 
 ## Handoff note
 

@@ -25,6 +25,10 @@ npx wrangler deploy --config wrangler.p3.jsonc
 
 `assembly-exchange.html` is the offline single-file build. Rebuild it after changing the client, engine or data.
 
+## Integration
+
+This desk is one module inside a larger Model UN simulation game. Keep ISO3 country codes, lot IDs, QR payloads and the `/api/*` contract stable. Each game period should use its own Worker and Durable Object. Ask for the main game's integration contract before changing that surface.
+
 ## Data
 
 - `src/data.json`: Period 2 roster, 34 countries.
