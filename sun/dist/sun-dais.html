@@ -3263,7 +3263,9 @@ function liveMsg(m) {
       if (bad.length) SunNet.send({ t: "nope", items: bad, dais: daisInfo() });
     }
   } else if (m.t === "bug" && typeof m.text === "string") liveBug(m, sender);
-  else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
+  else if (m.t === "hello") {
+    if (typeof m.c === "string" && game.config.countries[m.c] && devOf(m) !== "?") { const n = devList(m.c).length; noteDeviceFor(m.c, devOf(m)); if (devList(m.c).length !== n) { save(); renderDevices(); } }
+    if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }
 // Codes that came in live but can't be applied as they are: the reason goes back to the student's Planner.
 const NOPE = ["bad", "error", "late", "fake"];
@@ -3357,8 +3359,10 @@ const devOf = (m) => (typeof m.dev === "string" && /^[0-9a-z]{1,12}$/i.test(m.de
 const devLock = () => game.config.devLock !== false;
 const devList = (c) => ((game.config.devices ||= {})[c] ||= []);
 const slipC = (code) => String(code).trim().split("|")[4] || ""; // the country, even when the code doesn't check out
-function noteDevice(code, dev) {
-  const c = slipC(code);
+function noteDevice(code, dev) { noteDeviceFor(slipC(code), dev); }
+// Dec 11: a laptop counts from the moment its Planner connects as a country (its hello), not from its first code,
+// so another laptop can't get in first by sending a code for a country whose student hasn't sent anything yet.
+function noteDeviceFor(c, dev) {
   if (!game.config.countries[c]) return;
   const L = devList(c); if (L.some((d) => d.dev === dev)) return;
   L.push({ dev, ok: dev !== "?" && !L.some((d) => d.ok), firstSeen: new Date().toISOString() });
