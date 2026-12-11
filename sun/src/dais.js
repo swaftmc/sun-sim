@@ -605,7 +605,7 @@ function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = [];
 function liveMsg(m) {
   if (m.t === "act" && typeof m.codes === "string") {
     const ids = intake([[m.codes]], "live", { live: true, quiet: true });
-    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c)?.id; } catch { return null; } }).filter(Boolean) });
+    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c, pinFor)?.id; } catch { return null; } }).filter(Boolean) });
     void ids;
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }

@@ -65,6 +65,14 @@
 .layout > * { min-width:0; }
 #mapBy { flex-wrap:wrap; }
 .qr svg { width:220px; height:auto; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; display:block; margin-top:6px; }
+.treqwrap { max-width:1240px; margin:10px auto 0; padding:0 16px; }
+.treqwrap[hidden] { display:none; }
+.treqs { border-left:6px solid #e0a100; }
+.treqs h2 { margin-top:0; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+.treq { display:flex; gap:12px; align-items:flex-start; border-top:1px solid var(--line); padding:10px 0 4px; }
+.treq .flag { font-size:32px; line-height:1; } .treq .flag.code { font-size:13px; padding:6px 5px; }
+.treq .terms { font-size:15px; margin:2px 0; }
+.treq .acts { display:flex; gap:8px; flex-shrink:0; }
 .hold input { width:4.2em; padding:2px 4px; border:1px solid var(--line); border-radius:6px; text-align:right; }
 </style>
 </head>
@@ -91,6 +99,7 @@
 </div></div>
 
 <div class="say" id="say" hidden></div>
+<div class="treqwrap" id="treqBox" hidden></div>
 <div class="layout">
   <aside>
     <section class="card">
@@ -193,7 +202,7 @@
   </ol>
   <h3>Good to know</h3>
   <ul class="hint" style="font-size:14px;padding-left:20px">
-    <li><b>Trades</b> need both partners to send the same trade, the other way around.</li>
+    <li><b>Trades</b> need both partners to send the same trade, the other way around. With the live link on, your trade goes to your partner as a request: they press <b>Accept</b> and the dais gets both halves.</li>
     <li><b>Maintenance</b> happens by itself after Trading. The dais takes Food, then goods, then Food… until your bill is paid. If you run out, your country goes into <b>crisis</b>: you lose half your tokens once, and your engines make half as much for a while.</li>
     <li><b>Manpower and Land use</b> refill every turn and can't be traded. Spending all your Land use 2 turns in a row causes an environmental disaster.</li>
     <li><b>Greenhouse gas</b> is in the top corner. Food and goods used for maintenance add to it. If it reaches the limit, <b>everyone loses</b>.</li>
