@@ -875,7 +875,12 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
         }
         case "move": { // dais: move a battalion (or part of it) to another province the country holds
           const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone.");
-          need(ownerOf(st, ev.to) === u.c, cname(u.c) + " doesn't hold " + ev.to + ". To take it, record an attack.");
+          const own = ownerOf(st, ev.to);
+          if (own !== u.c) { // Dec 11 (parent): infantry can occupy a province with no defending troops in it
+            need(!st.units.some((v) => v.prov === ev.to && v.c !== u.c), ev.to + " has troops in it. To take it, record an attack.");
+            if (u.c === provHome(ev.to)) delete st.provOwner[ev.to]; else st.provOwner[ev.to] = u.c;
+            st.notes.push(cname(u.c) + " occupied " + ev.to + " (no troops defended it)" + (own !== provHome(ev.to) ? ", taking it from " + cname(own) : "") + ".");
+          }
           const n = ev.n == null ? u.n : ev.n; need(Number.isSafeInteger(n) && n > 0 && n <= u.n, "That battalion has " + u.n + ".");
           relocate(st, u, ev.to, n); st.units = st.units.filter((v) => v.n > 0); break;
         }

@@ -591,7 +591,13 @@ function troopProv(p, own) {
     const n = troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined;
     if (tryCommit({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return;
   }
-  if (u && own !== u.c) { troopSel = { unit: u.id, target: p.id }; renderMap(st); return; }
+  if (u && own !== u.c) {
+    if (!st.units.some((v) => v.prov === p.id && v.c !== u.c)) { // nobody defends it: march in and occupy
+      if (!confirm(cname(u.c) + "'s battalion occupies " + provName(p.id) + " (held by " + cname(own) + ", no troops there)?")) return;
+      if (tryCommit({ type: "move", unit: u.id, to: p.id, n: troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined })) troopSel = { unit: u.id }; return;
+    }
+    troopSel = { unit: u.id, target: p.id }; renderMap(st); return;
+  }
   troopSel = { prov: p.id }; renderMap(st);
 }
 function lineUpAttack(u, target) {
@@ -615,7 +621,7 @@ function renderTroopSide(st, box, H) {
   if (u) {
     const nIn = el("input", { type: "number", min: 1, max: u.n, value: troopSel.moveN || u.n, style: "width:70px", oninput: () => { troopSel.moveN = Math.max(1, Math.min(u.n, Math.floor(+nIn.value || u.n))); } });
     box.replaceChildren(H("Infantry · " + cname(u.c)), el("p", {}, el("b", { textContent: u.n + " Military" }), " in " + provName(u.prov)),
-      hint("Click one of " + cname(u.c) + "'s provinces to move there. Click someone else's province to line up an attack."),
+      hint("Click one of " + cname(u.c) + "'s provinces to move there. Click someone else's province: with no troops in it, the battalion occupies it; with troops, you line up an attack."),
       el("label", {}, "Move how many ", nIn),
       el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Take off the map", title: "The Military stays in holdings", onclick: () => { if (tryCommit({ type: "disband", unit: u.id })) troopSel = {}; } }),
         el("button", { className: "light", type: "button", textContent: "Done", onclick: () => { troopSel = {}; renderMap(st); } })));
