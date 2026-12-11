@@ -288,6 +288,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         </div>
         <div class="row"><label><input type="checkbox" id="autoApply"> Apply new codes as soon as they come in, and again after each Next phase</label></div>
         <div id="inboxSum"></div>
+        <div id="liveDrops"></div>
         <div class="row"><button class="go" id="applyBtn" type="button" disabled>Apply ready codes</button> <span class="hint" id="applyHint"></span></div>
         <div class="box" id="offersBox" hidden>
           <h2>Trades waiting for the partner</h2>
@@ -390,6 +391,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <p class="hint">Sends the turn code to every Planner the moment it changes, and brings students' plans straight into the Inbox, through five public relays at once (EMQX, Nostr, PubNub, a WebTorrent tracker, ntfy.sh). If none get through, the Form and Teams still work as before.</p>
           <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
           <div id="liveList"></div>
+          <div id="liveDropsSetup"></div>
           <p class="hint">Planners join by themselves when they paste one turn code from Teams (the key is inside it), or they can type the class key on their Planner.</p>
           <h3>Message to every Planner</h3>
           <div class="row"><input id="sayIn" class="grow" placeholder="e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
@@ -1844,6 +1846,7 @@ const SERVICES = [
 
 /* ============ the multiplexer ============ */
 const CHUNK = 2600; // ntfy.sh caps a message at 4 KB; PubNub sends it in a URL
+const MAX_PARTS = 24, MAX_OPEN = 32; // biggest chunked message we put back together (about 60 KB: the dais's state with a big map), and how many at once
 const me = rid(10);
 let room = null, onMessage = () => {}, onStatus = () => {}, running = false;
 const links = new Map(); // key -> { svc, state: "connecting" | "up" | "down", api, err, tries }
@@ -1857,7 +1860,15 @@ function receive(m) {
   if (!m || typeof m !== "object" || m.from === me) return;
   if (m.t === "chunk") {
     if (seen.has(m.mid)) return;
-    let p = parts.get(m.mid); if (!p) { p = { n: m.n, got: new Array(m.n), have: 0, at: Date.now() }; parts.set(m.mid, p); }
+    // Caps, so a flood of chunk pieces can't fill memory: a few pieces per message, a bounded number of messages
+    // being put together at once, and every piece the right shape.
+    if (!Number.isInteger(m.n) || m.n < 2 || m.n > MAX_PARTS || !Number.isInteger(m.k) || m.k < 0 || m.k >= m.n || typeof m.d !== "string" || m.d.length > CHUNK) return;
+    let p = parts.get(m.mid);
+    if (!p) {
+      if (parts.size >= MAX_OPEN) parts.delete(parts.keys().next().value); // forget the oldest half-built message
+      p = { n: m.n, got: new Array(m.n), have: 0, at: Date.now() }; parts.set(m.mid, p);
+    }
+    if (p.n !== m.n) return;
     if (p.got[m.k] === undefined) { p.got[m.k] = m.d; p.have++; }
     if (p.have === p.n) { parts.delete(m.mid); markSeen(m.mid); try { onMessage(JSON.parse(p.got.join(""))); } catch (e) { log("bad chunked message", e); } }
     for (const [k, v] of parts) if (Date.now() - v.at > 120000) parts.delete(k);
@@ -2608,11 +2619,53 @@ function liveStart() {
   clearInterval(live.beat); live.beat = setInterval(() => liveBroadcast(true), 20000);
 }
 function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = []; renderLive(); }
+// Flood guards for the live link: anyone with the class key can send, so the dais caps what it takes in.
+// A whole plan sent at once is well under these; the Planner's resends every 10 s are duplicates and cost nothing.
+const LIVE_MAX_BYTES = 8192, LIVE_MAX_CODES = 24, LIVE_WINDOW = 60000, LIVE_PER_SENDER = 30, LIVE_PER_COUNTRY = 20;
+const liveGuard = { sender: new Map(), country: new Map(), drops: new Map(), t: null };
+function overLimit(map, key, max, n = 1) { // sliding window: true (and nothing counted) when n more would pass max
+  const now = Date.now(), a = (map.get(key) || []).filter((t) => now - t < LIVE_WINDOW);
+  if (a.length + n > max) { map.set(key, a); return true; }
+  for (let i = 0; i < n; i++) a.push(now);
+  map.set(key, a); if (map.size > 500) map.delete(map.keys().next().value);
+  return false;
+}
+function liveDrop(who, why, n = 1) {
+  const k = who + "|" + why, d = liveGuard.drops.get(k) || { who, why, n: 0 };
+  d.n += n; d.at = Date.now(); liveGuard.drops.set(k, d);
+  if (!liveGuard.t) liveGuard.t = setTimeout(() => { liveGuard.t = null; renderDrops(); }, 1000); // at most one redraw a second
+}
+const DROP_WHY = { fast: "too many too fast", big: "message too big", many: "too many codes in one message" };
+function renderDrops() {
+  const now = Date.now();
+  for (const [k, d] of liveGuard.drops) if (now - d.at > 10 * 60000) liveGuard.drops.delete(k); // notices fade after 10 minutes
+  const list = [...liveGuard.drops.values()].sort((a, b) => b.at - a.at).slice(0, 4);
+  const note = () => list.length ? el("div", { className: "msg warn" }, ...list.map((d, i) => [i ? el("br") : null, "Dropped " + d.n + " live message" + (d.n > 1 ? "s" : "") + " from " + d.who + " (" + DROP_WHY[d.why] + ")."]), el("button", { className: "light", type: "button", textContent: "Clear", style: "margin-left:8px", onclick: () => { liveGuard.drops.clear(); renderDrops(); } })) : "";
+  $("liveDrops")?.replaceChildren(note()); $("liveDropsSetup")?.replaceChildren(note());
+}
 function liveMsg(m) {
+  if (!m || typeof m !== "object") return;
+  const sender = String(m.dev || m.from || "?").slice(0, 40);
+  const fromName = () => (typeof m.c === "string" && game.config.countries[m.c] ? cname(m.c) : "an unknown device");
+  let size = LIVE_MAX_BYTES + 1; try { size = JSON.stringify(m).length; } catch {}
+  if (size > LIVE_MAX_BYTES) return liveDrop(fromName(), "big");
+  if (overLimit(liveGuard.sender, sender, LIVE_PER_SENDER)) return liveDrop(fromName(), "fast");
   if (m.t === "act" && typeof m.codes === "string") {
-    const ids = intake([[m.codes]], "live", { live: true, quiet: true });
-    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c, pinFor)?.id; } catch { return null; } }).filter(Boolean) });
-    void ids;
+    const codes = SunCodes.findSlips(m.codes);
+    if (codes.length > LIVE_MAX_CODES) return liveDrop(fromName(), "many");
+    const known = new Set(inbox().map((x) => x.sid)), keep = [], ids = [];
+    for (const code of codes) {
+      let slip = null; try { slip = SunEngine.parseSlip(code, pinFor); } catch {}
+      const sid = slip?.id || code;
+      if (!known.has(sid)) { // only new codes count against the country's limit
+        const c = slip?.c || m.c || "?";
+        if (overLimit(liveGuard.country, c, LIVE_PER_COUNTRY)) { liveDrop(game.config.countries[c] ? cname(c) : "an unknown country", "fast"); continue; }
+        known.add(sid); keep.push(code);
+      }
+      if (slip?.id) ids.push(slip.id); // dropped codes get no receipt, so the Planner sends them again later
+    }
+    if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true });
+    if (ids.length) SunNet.send({ t: "got", ids });
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }
 function liveBroadcast(force) {

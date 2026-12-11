@@ -684,11 +684,53 @@ function liveStart() {
   clearInterval(live.beat); live.beat = setInterval(() => liveBroadcast(true), 20000);
 }
 function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = []; renderLive(); }
+// Flood guards for the live link: anyone with the class key can send, so the dais caps what it takes in.
+// A whole plan sent at once is well under these; the Planner's resends every 10 s are duplicates and cost nothing.
+const LIVE_MAX_BYTES = 8192, LIVE_MAX_CODES = 24, LIVE_WINDOW = 60000, LIVE_PER_SENDER = 30, LIVE_PER_COUNTRY = 20;
+const liveGuard = { sender: new Map(), country: new Map(), drops: new Map(), t: null };
+function overLimit(map, key, max, n = 1) { // sliding window: true (and nothing counted) when n more would pass max
+  const now = Date.now(), a = (map.get(key) || []).filter((t) => now - t < LIVE_WINDOW);
+  if (a.length + n > max) { map.set(key, a); return true; }
+  for (let i = 0; i < n; i++) a.push(now);
+  map.set(key, a); if (map.size > 500) map.delete(map.keys().next().value);
+  return false;
+}
+function liveDrop(who, why, n = 1) {
+  const k = who + "|" + why, d = liveGuard.drops.get(k) || { who, why, n: 0 };
+  d.n += n; d.at = Date.now(); liveGuard.drops.set(k, d);
+  if (!liveGuard.t) liveGuard.t = setTimeout(() => { liveGuard.t = null; renderDrops(); }, 1000); // at most one redraw a second
+}
+const DROP_WHY = { fast: "too many too fast", big: "message too big", many: "too many codes in one message" };
+function renderDrops() {
+  const now = Date.now();
+  for (const [k, d] of liveGuard.drops) if (now - d.at > 10 * 60000) liveGuard.drops.delete(k); // notices fade after 10 minutes
+  const list = [...liveGuard.drops.values()].sort((a, b) => b.at - a.at).slice(0, 4);
+  const note = () => list.length ? el("div", { className: "msg warn" }, ...list.map((d, i) => [i ? el("br") : null, "Dropped " + d.n + " live message" + (d.n > 1 ? "s" : "") + " from " + d.who + " (" + DROP_WHY[d.why] + ")."]), el("button", { className: "light", type: "button", textContent: "Clear", style: "margin-left:8px", onclick: () => { liveGuard.drops.clear(); renderDrops(); } })) : "";
+  $("liveDrops")?.replaceChildren(note()); $("liveDropsSetup")?.replaceChildren(note());
+}
 function liveMsg(m) {
+  if (!m || typeof m !== "object") return;
+  const sender = String(m.dev || m.from || "?").slice(0, 40);
+  const fromName = () => (typeof m.c === "string" && game.config.countries[m.c] ? cname(m.c) : "an unknown device");
+  let size = LIVE_MAX_BYTES + 1; try { size = JSON.stringify(m).length; } catch {}
+  if (size > LIVE_MAX_BYTES) return liveDrop(fromName(), "big");
+  if (overLimit(liveGuard.sender, sender, LIVE_PER_SENDER)) return liveDrop(fromName(), "fast");
   if (m.t === "act" && typeof m.codes === "string") {
-    const ids = intake([[m.codes]], "live", { live: true, quiet: true });
-    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c, pinFor)?.id; } catch { return null; } }).filter(Boolean) });
-    void ids;
+    const codes = SunCodes.findSlips(m.codes);
+    if (codes.length > LIVE_MAX_CODES) return liveDrop(fromName(), "many");
+    const known = new Set(inbox().map((x) => x.sid)), keep = [], ids = [];
+    for (const code of codes) {
+      let slip = null; try { slip = SunEngine.parseSlip(code, pinFor); } catch {}
+      const sid = slip?.id || code;
+      if (!known.has(sid)) { // only new codes count against the country's limit
+        const c = slip?.c || m.c || "?";
+        if (overLimit(liveGuard.country, c, LIVE_PER_COUNTRY)) { liveDrop(game.config.countries[c] ? cname(c) : "an unknown country", "fast"); continue; }
+        known.add(sid); keep.push(code);
+      }
+      if (slip?.id) ids.push(slip.id); // dropped codes get no receipt, so the Planner sends them again later
+    }
+    if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true });
+    if (ids.length) SunNet.send({ t: "got", ids });
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }
 function liveBroadcast(force) {

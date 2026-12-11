@@ -239,6 +239,7 @@ const SERVICES = [
 
 /* ============ the multiplexer ============ */
 const CHUNK = 2600; // ntfy.sh caps a message at 4 KB; PubNub sends it in a URL
+const MAX_PARTS = 24, MAX_OPEN = 32; // biggest chunked message we put back together (about 60 KB: the dais's state with a big map), and how many at once
 const me = rid(10);
 let room = null, onMessage = () => {}, onStatus = () => {}, running = false;
 const links = new Map(); // key -> { svc, state: "connecting" | "up" | "down", api, err, tries }
@@ -252,7 +253,15 @@ function receive(m) {
   if (!m || typeof m !== "object" || m.from === me) return;
   if (m.t === "chunk") {
     if (seen.has(m.mid)) return;
-    let p = parts.get(m.mid); if (!p) { p = { n: m.n, got: new Array(m.n), have: 0, at: Date.now() }; parts.set(m.mid, p); }
+    // Caps, so a flood of chunk pieces can't fill memory: a few pieces per message, a bounded number of messages
+    // being put together at once, and every piece the right shape.
+    if (!Number.isInteger(m.n) || m.n < 2 || m.n > MAX_PARTS || !Number.isInteger(m.k) || m.k < 0 || m.k >= m.n || typeof m.d !== "string" || m.d.length > CHUNK) return;
+    let p = parts.get(m.mid);
+    if (!p) {
+      if (parts.size >= MAX_OPEN) parts.delete(parts.keys().next().value); // forget the oldest half-built message
+      p = { n: m.n, got: new Array(m.n), have: 0, at: Date.now() }; parts.set(m.mid, p);
+    }
+    if (p.n !== m.n) return;
     if (p.got[m.k] === undefined) { p.got[m.k] = m.d; p.have++; }
     if (p.have === p.n) { parts.delete(m.mid); markSeen(m.mid); try { onMessage(JSON.parse(p.got.join(""))); } catch (e) { log("bad chunked message", e); } }
     for (const [k, v] of parts) if (Date.now() - v.at > 120000) parts.delete(k);
