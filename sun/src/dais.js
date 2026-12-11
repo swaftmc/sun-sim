@@ -24,8 +24,9 @@ let game, engine, view, server = null;
 const key = () => "sun-dais-" + period;
 // A new class game starts where the class is: turn 1 already played, now in Spending (upgrades and directives).
 // Setup → Turn and phase can move it anywhere.
-const START_AT = { turn: 1, phase: "SPEND" };
-function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [{ type: "jump", ...START_AT, id: "a0", time: new Date().toISOString() }], seq: 0 }; }
+// A new game starts before turn 1, so turn 1's production round runs (a game already under way: Open game file,
+// or Setup → Start from a turn code). Dec 11: starting at turn 1 Spending skipped that income and left zeros.
+function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [], seq: 0 }; }
 function load() {
   game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
   game.config.period = period;
@@ -143,7 +144,7 @@ function describe(ev) {
 }
 const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
 // ---------- tabs ----------
-const TABS = [["inbox", "Inbox"], ["board", "Map & numbers"], ["status", "Turn status"], ["dir", "Directives & military"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
+const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
 let tab = "inbox";
 function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "board") renderMap(view.state); }
 for (const [id, label] of TABS) $("tabs").append(el("button", { type: "button", role: "tab", textContent: label, onclick: () => showTab(id) }));
@@ -300,17 +301,24 @@ function renderMap(st) {
   if (mapMode === "view" && mapSel && st.countries[mapSel]) {
     const c = mapSel, x = st.countries[c];
     $("mapSide").replaceChildren(el("h2", {}, SunCodes.flagEl(c), " " + cname(c)), el("div", { className: "hint", textContent: game.config.countries[c].player || "" }), x.crisis ? el("span", { className: "tag bad", textContent: "Crisis through turn " + x.crisisUntil }) : null,
-      el("table", {}, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "r", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.levels[k] : "" })))));
+      el("table", {}, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "r", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.levels[k] : "" })))),
+      el("div", { className: "row" }, el("button", { className: "go", type: "button", textContent: "⚔ Attack " + cname(c), onclick: () => { atkMap = null; atkDir = null; $("atkD").value = c; if ($("atkA").value === c) $("atkA").value = ""; atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); toast("Now pick the attacker in the attack box."); } }),
+        el("button", { className: "light", type: "button", textContent: "Troops & attacks", onclick: () => { mapMode = "troops"; mapSel = null; renderMap(view.state); } })));
   } else renderMapSide(st);
 }
 const root_has_map = () => typeof SUN_MAP !== "undefined";
 function renderBoard(st) {
-  const t = el("table", { id: "boardTbl" }, el("tr", {}, el("th", { className: "l", textContent: "Country" }), ...ALL.map((k) => el("th", {}, chip(k, LABEL[k].split(" ")[0]))), ...Object.keys(ENGINES).map((k) => el("th", {}, chip(k, "Lv " + LABEL[k].split(" ")[0]))), el("th", { className: "l", textContent: "" })));
+  // Same look as the Planner's world table: each number sits in a cell tinted with its resource's color.
+  const eng = Object.keys(ENGINES);
+  const head = el("thead", {}, el("tr", {}, el("th", { className: "cn", textContent: "Country" }), ...ALL.map((k) => el("th", { className: "rcol" }, chip(k, LABEL[k].split(" ")[0]))), ...eng.map((k) => el("th", { className: "rcol lv", title: LABEL[k] + " engine level" }, chip(k, "Lv")))));
+  const body = el("tbody");
   for (const c of sorted()) {
     const x = st.countries[c];
-    t.append(el("tr", { className: x.crisis ? "crisis" : "" }, el("td", { className: "l" }, SunCodes.flagEl(c), " " + cname(c)), ...ALL.map((k) => el("td", { textContent: x.hold[k] })), ...Object.keys(ENGINES).map((k) => el("td", { textContent: x.levels[k] })), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag bad", textContent: "crisis to turn " + x.crisisUntil }) : null)));
+    body.append(el("tr", { className: x.crisis ? "crisis" : "" }, el("td", { className: "cn" }, SunCodes.flagEl(c), " " + cname(c), x.crisis ? el("span", { className: "tag bad", style: "margin-left:6px", textContent: "crisis to turn " + x.crisisUntil }) : null),
+      ...ALL.map((k) => el("td", { className: "rcol", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: x.hold[k] }))),
+      ...eng.map((k) => el("td", { className: "rcol lv" }, el("span", { textContent: x.levels[k] })))));
   }
-  $("board").replaceChildren(t);
+  $("board").replaceChildren(el("table", { id: "boardTbl" }, head, body));
 }
 $("bigBoard").onchange = () => $("p-board").classList.toggle("proj", $("bigBoard").checked);
 function renderStatus(st) {
@@ -481,6 +489,12 @@ async function tryClipboard() {
 }
 $("pasteTry").onclick = tryClipboard;
 async function readFile(f) {
+  if (/\.json$/i.test(f.name)) { // a game file, or Planner codes saved as JSON
+    const text = await f.text(); let o = null; try { o = JSON.parse(text); } catch {}
+    if (o && o.app === "sun-actions") { intake([[(o.codes || []).join(" ")]], f.name); return; }
+    if (o && (o.app === "sun-dais-game" || (o.config && Array.isArray(o.events)))) { await openGameFile(f, text); return; }
+    toast("That .json isn't a SUN game file.", true); return;
+  }
   try {
     const rows = /\.xlsx$/i.test(f.name) ? await XlsxLite.readXlsx(await f.arrayBuffer()) : XlsxLite.readCsv(await f.text());
     intake(rows, f.name);
@@ -555,7 +569,7 @@ function mapChange(fn) {
   mapUndo.push(JSON.stringify(mapEdits())); if (mapUndo.length > 40) mapUndo.shift();
   fn(mapEdits()); game.config.map.ver = (game.config.map.ver || 0) + 1; save(); render();
 }
-const MAP_MODES = [["view", "View"], ["troops", "Troops"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
+const MAP_MODES = [["view", "View"], ["troops", "Troops & attacks"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
 function renderMapTools() {
   $("mapMode").replaceChildren(...MAP_MODES.map(([v, t]) => el("button", { type: "button", className: mapMode === v ? "on" : "", textContent: t, onclick: () => { mapMode = v; mapSel = null; mapDraft = []; troopSel = {}; renderMap(view.state); } })));
   $("mapUndo").disabled = !mapUndo.length;
@@ -584,7 +598,7 @@ function lineUpAttack(u, target) {
   const st = view.state, own = engine.ownerOf(st, target);
   atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = u.n;
   $("atkHome").checked = !!SunMap.prov(target)?.cap && provHome(target) === own; atkMap = { units: [u.id], toProv: target };
-  showTab("dir"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
+  showTab("board"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
 }
 function renderTroopSide(st, box, H) {
   const hint = (t) => el("p", { className: "hint", textContent: t });
@@ -757,7 +771,7 @@ function renderLive() {
   $("liveKey").textContent = game.config.room || "(made when you turn it on)";
 }
 $("liveToggle").onclick = () => { game.config.live = !liveOn(); save(); if (liveOn()) liveStart(); else liveStop(); render(); };
-$("liveChip").onclick = () => { showTab("setup"); $("liveBox").scrollIntoView({ behavior: "smooth" }); };
+$("liveChip").onclick = () => { showTab("setup"); $("liveBox").open = true; $("liveBox").scrollIntoView({ behavior: "smooth" }); };
 $("liveNewKey").onclick = () => { if (!confirm("Make a new class key? Planners will need the next turn code (pasted from Teams) to find the game again.")) return; game.config.room = SunNet.newRoom(); save(); if (liveOn()) liveStart(); render(); };
 $("sayBtn").onclick = () => { const t = $("sayIn").value.trim(); game.say = t ? { text: t, at: Date.now() } : null; save(); liveBroadcast(true); toast(t ? (SunNet.upCount() ? "Message sent to every Planner." : "Saved. It goes out when the live link connects.") : "Message cleared."); };
 
@@ -848,7 +862,7 @@ function renderDirectives(st) {
       const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
       const mil = el("input", { type: "checkbox" });
       const ghg = el("input", { type: "number", value: 0, title: "For example −20 for a carbon capture directive" });
-      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); mapOrder(d); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
+      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); mapOrder(d); showTab("board"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
       box.append(el("div", { className: "row" }, attackBtn, el("button", { className: "light", textContent: "Copy for AI judge", onclick: (ev) => { const text = judgePacket(d, st); navigator.clipboard.writeText(text).then(() => { ev.target.textContent = "Copied ✓"; }, () => { const ta = el("textarea", { rows: 8, readOnly: true, value: text, style: "width:100%" }); ev.target.after(ta); ta.select(); ev.target.textContent = "Press Ctrl+C to copy the highlighted text"; }); } }), el("label", {}, mil, " Military action")),
         el("div", { className: "row" }, outcome),
         el("div", { className: "row" }, el("label", {}, "Greenhouse gas change if it succeeds ", ghg), el("span", { className: "hint", textContent: "e.g. −20 for carbon capture" })),
@@ -955,6 +969,12 @@ function renderLog() {
 // ---------- setup ----------
 function renderSetup(st) {
   for (const b of $("periodSel").children) b.classList.toggle("on", b.dataset.p === period);
+  const sum = (id, text, cls) => { $(id).textContent = text; $(id).className = "sum " + (cls || ""); };
+  sum("sumGame", period + " · turn " + (st.turn || "–") + ", " + (PHASE_LABEL[st.phase] || st.phase) + " · " + game.events.filter((x) => !x.voided).length + " actions");
+  sum("sumForm", game.config.formLink ? "set ✓" : "not set", game.config.formLink ? "ok" : "warn");
+  sum("sumLive", liveOn() ? "on · key " + (game.config.room || "") : "off", liveOn() ? "ok" : "");
+  const nEmail = Object.keys(emails()).length;
+  sum("sumWho", nEmail + " email(s) · laptop lock " + (game.config.devLock === false ? "off" : "on") + (pinsOn() ? " · PINs on" : ""));
   if (!game.config.countries[$("adjC").value]) $("adjC").value = sorted()[0];
   if (!$("adjFields").children.length) for (const k of ALL) $("adjFields").append(el("label", {}, chip(k), " ", el("input", { type: "number", id: "adj" + k, value: 0 })));
   renderEmails();
@@ -978,10 +998,12 @@ $("adjApply").onclick = () => {
 };
 $("crisisBtn").onclick = () => { const r = prompt("Reason for putting " + cname($("adjC").value) + " in crisis:"); if (r) try { commit({ type: "crisis", c: $("adjC").value, reason: r }); } catch (e) { alert(e.message); } };
 $("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(SunCodes.gameFile(game), null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
-$("restore").onchange = async (e) => {
-  const f = e.target.files[0]; if (!f) return;
+$("restore").onchange = async (e) => { const f = e.target.files[0]; if (f) await openGameFile(f); e.target.value = ""; };
+$("openGame").onclick = () => $("restore").click();
+$("saveGame").onclick = () => $("backup").click();
+async function openGameFile(f, text) {
   try {
-    const g = SunCodes.readGameFile(await f.text()); // any version: older files have no app/v/savedAt
+    const g = SunCodes.readGameFile(text ?? await f.text()); // any version: older files have no app/v/savedAt
     const from = g.config.period || period;
     if (from !== period) {
       if (server) throw Error("That file is for " + from + ", but this site holds " + period + ". Load it on the " + from + " site.");
@@ -991,9 +1013,9 @@ $("restore").onchange = async (e) => {
     const test = SunEngine.create({ ...g.config, period }).replay(g.events);
     const st = test.state;
     if (!confirm("Load " + f.name + "?\n\n" + period + ", turn " + st.turn + ", " + (SunEngine.PHASE_LABEL[st.phase] || st.phase) + ", " + g.events.filter((x) => !x.voided).length + " actions." + (test.broken.length ? "\n\nWarning: " + test.broken.length + " action(s) in it no longer apply (for example, it was saved by an older version of the app)." : "") + "\n\nThis replaces the " + period + " game shown now.")) return;
-    game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render();
-  } catch (err) { alert(err.message); } e.target.value = "";
-};
+    game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render(); toast("Opened " + f.name + ".");
+  } catch (err) { alert(err.message); }
+}
 $("loadCfg").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
@@ -1056,21 +1078,20 @@ function renderNotes(st) {
   if (!$("noteList")) return;
   const notes = game.notes || [];
   const turns = [...new Set(notes.map((n) => n.turn))].sort((a, b) => b - a);
-  $("noteFilter").replaceChildren(...[["all", "All"], ["dais", "Mine"], ["ai", "AI"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
-  const show = notes.filter((n) => noteFilter === "all" || n.by === noteFilter || "t" + n.turn === noteFilter).slice().reverse();
+  $("noteFilter").replaceChildren(...[["all", "All"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
+  const show = notes.filter((n) => noteFilter === "all" || "t" + n.turn === noteFilter).slice().reverse();
   $("noteList").replaceChildren(...(show.length ? show.map((n) => {
     const text = el("div", { style: "white-space:pre-wrap", textContent: n.text });
     return el("div", { className: "box", style: "margin:8px 0" },
-      el("div", { className: "row" }, el("span", { className: "tag " + (n.by === "ai" ? "info" : "ok"), textContent: n.by === "ai" ? "AI" : "Dais" }), el("span", { className: "hint", textContent: "Turn " + n.turn + (n.phase ? ", " + (PHASE_LABEL[n.phase] || n.phase) : "") + " · " + new Date(n.at).toLocaleString() }), n.c ? el("span", {}, SunCodes.flagEl(n.c), " " + cname(n.c)) : null, el("span", { className: "grow" }),
+      el("div", { className: "row" }, el("span", { className: "hint", textContent: "Turn " + n.turn + (n.phase ? ", " + (PHASE_LABEL[n.phase] || n.phase) : "") + " · " + new Date(n.at).toLocaleString() }), n.c ? el("span", {}, SunCodes.flagEl(n.c), " " + cname(n.c)) : null, el("span", { className: "grow" }),
         el("button", { className: "light", type: "button", textContent: "Edit", onclick: () => { const v = prompt("Edit note", n.text); if (v != null && v.trim()) { n.text = v.trim(); n.edited = new Date().toISOString(); save(); renderNotes(view.state); } } }),
         el("button", { className: "light", type: "button", textContent: "Delete", onclick: () => { if (confirm("Delete this note?")) { game.notes = game.notes.filter((x) => x !== n); save(); renderNotes(view.state); } } })),
       text);
   }) : [el("p", { className: "hint", textContent: "No notes yet." })]));
 }
-for (const b of $("noteBy").children) b.onclick = () => { $("noteBy").dataset.v = b.dataset.b; for (const x of $("noteBy").children) x.classList.toggle("on", x === b); };
 $("noteAdd").onclick = () => {
   const text = $("noteIn").value.trim(); if (!text) return;
   const st = view.state;
-  (game.notes ||= []).push({ id: "n" + Date.now().toString(36), at: new Date().toISOString(), by: $("noteBy").dataset.v || "dais", turn: st.turn, phase: st.phase, c: noteC() || undefined, text });
+  (game.notes ||= []).push({ id: "n" + Date.now().toString(36), at: new Date().toISOString(), turn: st.turn, phase: st.phase, c: noteC() || undefined, text });
   $("noteIn").value = ""; $("noteC").value = ""; save(); renderNotes(st); toast("Note added.");
 };

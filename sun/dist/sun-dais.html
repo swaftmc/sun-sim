@@ -207,6 +207,17 @@ nav.tabs { margin:14px 0 0; padding:0 4px; }
 .grid2 { display:grid; grid-template-columns:minmax(320px, 460px) 1fr; gap:18px; }
 @media (max-width:980px) { .grid2 { grid-template-columns:1fr; } .now { grid-template-columns:1fr; } }
 .box { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+.setup { max-width:980px; }
+.sbox { border:1px solid var(--line); border-radius:10px; padding:0 14px; margin-bottom:8px; background:#fff; }
+.sbox > summary { cursor:pointer; font-weight:700; font-size:16px; padding:11px 0; list-style:none; display:flex; gap:10px; align-items:center; }
+.sbox > summary::before { content:"▸"; color:var(--muted); transition:transform .15s; }
+.sbox[open] > summary::before { transform:rotate(90deg); }
+.sbox[open] { padding-bottom:12px; }
+.sbox .sum { font-weight:500; font-size:13px; color:var(--muted); }
+.sbox .sum.ok { color:var(--ok); } .sbox .sum.warn { color:var(--warn); }
+.sbox h3 { font-size:14px; margin:12px 0 4px; }
+details.sub { margin-top:8px; } details.sub > summary { cursor:pointer; color:var(--muted); font-size:14px; }
+.filebtn { border-radius:8px; padding:6px 14px; cursor:pointer; display:inline-block; }
 input, select, textarea { padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
 input[type=number] { width:5.2em; }
 textarea { width:100%; }
@@ -223,6 +234,14 @@ button.danger { background:#fff; border:1px solid var(--bad); color:var(--bad); 
 #p-board table td, #p-board table th { text-align:right; white-space:nowrap; }
 #p-board table td.l, #p-board table th.l { text-align:left; }
 .proj #boardTbl { font-size:19px; }
+#boardTbl { table-layout:fixed; width:100%; margin-top:8px; }
+#boardTbl td, #boardTbl th { white-space:nowrap; padding:4px 3px; }
+#boardTbl .cn { width:30%; overflow:hidden; text-overflow:ellipsis; text-align:left; }
+#boardTbl th.rcol { text-align:center; } #boardTbl th.rcol .rc { display:block; padding:2px 0; font-size:12px; overflow:hidden; text-overflow:ellipsis; }
+#boardTbl td.rcol { text-align:center; }
+#boardTbl td.rcol span { display:block; border-radius:6px; padding:2px 0; background:color-mix(in srgb, var(--t) 28%, #fff); font-variant-numeric:tabular-nums; font-weight:600; }
+#boardTbl th.lv, #boardTbl td.lv { width:4.5%; } #boardTbl td.lv span { background:#f1f4f3; font-weight:500; color:var(--muted); }
+#mapSide table td:first-child { text-align:left; } #mapSide table td.r { font-weight:700; font-variant-numeric:tabular-nums; }
 tr.crisis td { background:#fff3f0; }
 .notes li { margin:2px 0; }
 .gap { color:var(--warn); font-size:12px; }
@@ -267,6 +286,8 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
   <button class="livechip" id="liveChip" type="button" title="Live link status"></button>
   <span id="sync" hidden></span>
   <span class="sp"></span>
+  <button class="pillbtn ghost" id="openGame" type="button" title="Open a saved game file (.json). You can also drop it on the page." aria-label="Open game file">📂</button>
+  <button class="pillbtn ghost" id="saveGame" type="button" title="Save the game file (.json)" aria-label="Save game file">💾</button>
   <button class="pillbtn" id="codeBtn" type="button">Copy turn code</button>
   <button class="pillbtn ghost" id="back" type="button" title="Undo the last phase change, and anything done since">◂</button>
   <button class="pillbtn accent" id="next" type="button">Next phase ▸</button>
@@ -283,7 +304,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         <div class="drop" id="drop" tabindex="0">
           <b>Paste the Form responses here</b>
           <p class="hint" style="margin:6px 0">Open the Form's responses in Excel, press <b>Ctrl+A</b>, <b>Ctrl+C</b>, then come back and press <b>Ctrl+V</b> anywhere on this page. You can also drop the downloaded .xlsx or .csv file here.</p>
-          <label class="light" style="cursor:pointer;display:inline-block">Choose a file… <input type="file" id="fileIn" accept=".xlsx,.csv,.tsv,.txt" hidden></label>
+          <label class="light" style="cursor:pointer;display:inline-block">Choose a file… <input type="file" id="fileIn" accept=".xlsx,.csv,.tsv,.txt,.json" hidden></label>
           <button class="light" type="button" id="pasteTry">Paste from clipboard</button>
         </div>
         <div class="row"><label><input type="checkbox" id="autoApply"> Apply new codes as soon as they come in, and again after each Next phase</label></div>
@@ -314,21 +335,9 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
   <section class="pane proj" id="p-board" hidden>
     <div class="row"><span class="seg" id="mapMode"></span> <button class="light" id="mapUndo" type="button">Undo map change</button> <span class="grow"></span> <span class="hint">Color</span> <span class="seg" id="mapBy"></span></div>
     <div class="mapgrid"><div><div id="map"></div><div class="legend" id="mapLegend"></div></div><div class="box" id="mapSide"></div></div>
-    <div class="row"><label><input type="checkbox" id="bigBoard" checked> Projector size table</label></div>
-    <div id="board" style="margin-top:14px"></div>
-    <details style="margin-top:10px"><summary class="hint">Turn code (for copying by hand)</summary><textarea id="codeBox" rows="3" readonly class="code"></textarea></details>
-  </section>
-
-  <section class="pane" id="p-status" hidden>
-    <h2>This turn, country by country</h2>
-    <div id="status"></div>
-  </section>
-
-  <section class="pane" id="p-dir" hidden>
-    <div class="grid2">
-      <div>
         <div class="box" id="atkBox">
-          <h2>Military attack</h2>
+          <h2>⚔ Attack</h2>
+          <p class="hint">Start one from the map: in <b>Troops &amp; attacks</b>, click a battalion, then an enemy province. Or click a country in View and press Attack.</p>
           <div class="verdict info" id="atkDirNote" hidden></div>
           <div class="verdict info" id="atkMapNote" hidden></div>
           <div class="row"><label>Attacker <span class="pick" id="atkA"></span></label> <label>Defender <span class="pick" id="atkD"></span></label></div>
@@ -342,15 +351,25 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <div class="hint" id="atkHint"></div>
           <div class="row"><label>Attacker loses <input type="number" id="atkLA" min="0"></label> <label>Defender loses <input type="number" id="atkLD" min="0"></label> <label><input type="checkbox" id="atkWin"> Attacker wins</label></div>
           <button class="go" id="atkApply">Record attack</button>
+          <details class="sub"><summary>How attacks are scored</summary>
           <p class="hint">An attack uses the attacker's one directive for the turn (Note A7). If the attack came in as a directive from the Form, press <b>Record as attack ▸</b> on that directive instead of Succeeds or Fails: the fight then uses the Military it committed, survivors go back to the attacker, and the result becomes the directive's ruling.</p>
           <p class="hint">Pre-filled from the rule of thumb: one defending token knocked out per 1.5 attacking tokens (⅔, Note 84), rounded down, up to the whole military (Note 113). The attack wins only if the whole defending military is wiped out (Note 114). For an attack on a province from the map, only the defender's troops in that province fight, and beating them takes the province. If it wins, attacking tokens beyond those needed are left over, and an attacker with tokens left over occupies the country, which keeps it in crisis until you press "has left" on Turn status (Tillotson, Dec 9). If it doesn't win, all attacking tokens are knocked out (Note 110). The dais and the AI bot can change any number (Note 117).</p>
+          </details>
         </div>
-      </div>
-      <div>
-        <h2>Directives</h2>
-        <div id="dirList"></div>
-      </div>
-    </div>
+
+    <div class="row"><label><input type="checkbox" id="bigBoard" checked> Projector size table</label></div>
+    <div id="board" style="margin-top:14px"></div>
+    <details style="margin-top:10px"><summary class="hint">Turn code (for copying by hand)</summary><textarea id="codeBox" rows="3" readonly class="code"></textarea></details>
+  </section>
+
+  <section class="pane" id="p-status" hidden>
+    <h2>This turn, country by country</h2>
+    <div id="status"></div>
+  </section>
+
+  <section class="pane" id="p-dir" hidden>
+    <h2>Directives</h2>
+    <div id="dirList"></div>
   </section>
 
   <section class="pane" id="p-res" hidden>
@@ -375,9 +394,9 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
     <div class="grid2">
       <div class="box">
         <h2>Add a note</h2>
-        <p class="hint">Rulings, reminders, what an AI judge said, anything to remember. Notes are saved in the game file (JSON) and stay with the turn they were written in.</p>
+        <p class="hint">Rulings, reminders, anything to remember. Saved in the game file with the turn they were written in.</p>
         <textarea id="noteIn" rows="5" style="width:100%" placeholder="Example: Russia's invasion of Israel waits for a ruling next class."></textarea>
-        <div class="row"><span class="seg" id="noteBy" data-v="dais"><button type="button" data-b="dais" class="on">From me</button><button type="button" data-b="ai">From AI</button></span> <label>About <span class="pick" id="noteC"></span></label> <button class="go" id="noteAdd" type="button">Add note</button></div>
+        <div class="row"><label>About <span class="pick" id="noteC"></span></label> <button class="go" id="noteAdd" type="button">Add note</button></div>
       </div>
       <div>
         <div class="row"><h2 style="margin:0">Notes</h2> <span class="grow"></span> <span class="seg" id="noteFilter"></span></div>
@@ -387,96 +406,79 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
   </section>
 
   <section class="pane" id="p-setup" hidden>
-    <div class="grid2">
-      <div>
-        <div class="box" style="border-color:var(--accent2);border-width:2px">
-          <h2>Class Form link (do this once)</h2>
-          <p class="hint">This lets every Planner open the Form already filled in, so students only press Submit.</p>
-          <ol class="hint" style="padding-left:18px;margin:6px 0">
-            <li>Make one Microsoft Form with one <b>Long answer</b> text question called <b>Planner code</b>. In Settings, turn on <b>Only people in my organization can respond</b> and <b>Record name</b>.</li>
-            <li>In the Form, open <b>…</b> (More options) → <b>Get pre-filled URL</b>. Type <b>CODE</b> as the answer, then <b>Get pre-filled link</b> and copy it.</li>
-            <li>Paste it below. It goes out with every turn code, so students never type it.</li>
-          </ol>
-          <input id="formLinkIn" style="width:100%" placeholder="https://forms.office.com/Pages/ResponsePage.aspx?id=…&r…=CODE">
-          <div class="row"><button class="go" id="formLinkSave" type="button">Save link</button> <button class="light" id="formLinkTest" type="button">Test it</button> <span class="hint" id="formLinkNote"></span></div>
-          <p class="hint">No pre-filled link option? Paste the Form's normal link instead. Students' codes are then copied for them, and they paste once into the Form.</p>
-        </div>
-        <div class="box" id="liveBox" style="border-color:var(--accent2);border-width:2px">
-          <h2>Live link</h2>
-          <p class="hint">Sends the turn code to every Planner the moment it changes, and brings students' plans straight into the Inbox, through five public relays at once (EMQX, Nostr, PubNub, a WebTorrent tracker, ntfy.sh). If none get through, the Form and Teams still work as before.</p>
-          <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
-          <div id="liveList"></div>
-          <div id="liveDropsSetup"></div>
-          <p class="hint">Planners join by themselves when they paste one turn code from Teams (the key is inside it), or they can type the class key on their Planner.</p>
-          <h3>Message to every Planner</h3>
-          <div class="row"><input id="sayIn" class="grow" placeholder="e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
-        </div>
-        <div class="box">
-          <h2>Delegation PINs</h2>
-          <p class="hint">Anyone with the class key could send a code pretending to be another country. With PINs on, each Planner asks for its country's 4-digit PIN once, and live codes without the right PIN are held back. Hand out the PINs on paper.</p>
+    <div class="setup">
+      <details class="sbox" open>
+        <summary>Game file <span class="sum" id="sumGame"></span></summary>
+        <div class="row"><span class="hint">Class</span> <span class="seg" id="periodSel"><button type="button" data-p="P2">P2</button><button type="button" data-p="P3">P3</button></span>
+          <button class="go" id="backup">Save game file</button>
+          <label class="go filebtn">Open game file… <input type="file" id="restore" accept=".json,application/json" hidden></label></div>
+        <p class="hint" id="storeHint">Saved in this browser as you go. Save the file at the end of every class. To open one, press Open game file or drop the .json anywhere on this page.</p>
+        <details class="sub"><summary>Start from a turn code</summary>
+          <textarea id="importIn" rows="2" style="width:100%" placeholder="Paste a turn code (SUN1|STATE|… or SUN2:…) to set every country's numbers from it"></textarea>
+          <div class="row"><button class="go" id="importBtn" type="button">Load these numbers</button> <span class="hint" id="importNote"></span></div>
+        </details>
+        <details class="sub"><summary>Starting numbers (weighting app)</summary>
+          <div class="row"><label class="light filebtn">Load weighting JSON <input type="file" id="loadCfg" accept=".json" hidden></label> <span id="cfgInfo" class="hint"></span></div>
+        </details>
+      </details>
+
+      <details class="sbox">
+        <summary>Class Form link <span class="sum" id="sumForm"></span></summary>
+        <ol class="hint" style="padding-left:18px;margin:6px 0">
+          <li>One Microsoft Form with one <b>Long answer</b> question, <b>Planner code</b>. Settings: <b>Only people in my organization</b> and <b>Record name</b> on.</li>
+          <li><b>…</b> → <b>Get pre-filled URL</b>, type <b>CODE</b> as the answer, copy the link, paste it here.</li>
+        </ol>
+        <input id="formLinkIn" style="width:100%" placeholder="https://forms.office.com/Pages/ResponsePage.aspx?id=…&r…=CODE">
+        <div class="row"><button class="go" id="formLinkSave" type="button">Save link</button> <button class="light" id="formLinkTest" type="button">Test it</button> <span class="hint" id="formLinkNote"></span></div>
+      </details>
+
+      <details class="sbox" id="liveBox">
+        <summary>Live link <span class="sum" id="sumLive"></span></summary>
+        <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
+        <div id="liveList"></div>
+        <div id="liveDropsSetup"></div>
+        <div class="row"><input id="sayIn" class="grow" placeholder="Message to every Planner, e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
+      </details>
+
+      <details class="sbox">
+        <summary>Who can send for a country <span class="sum" id="sumWho"></span></summary>
+        <h3>School emails (Form)</h3>
+        <p class="hint">One line per country: the country, ISO code or student's name, then the email.</p>
+        <textarea id="emailIn" rows="4" placeholder="United States, student@school.org"></textarea>
+        <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span> <label><input type="checkbox" id="formEmailToo"> Form codes must come from that email</label></div>
+        <div id="emailList"></div>
+        <h3>Laptops (live link)</h3>
+        <div class="row"><label><input type="checkbox" id="devLock"> Lock each country to its first laptop (new ones wait for your OK)</label></div>
+        <div id="devList"></div>
+        <details class="sub"><summary>PINs (optional, off)</summary>
           <div class="row"><button class="go" id="pinToggle" type="button"></button> <button class="light" id="pinPrint" type="button">Print PIN slips</button></div>
           <div id="pinList"></div>
-        </div>
-        <div class="box">
-          <h2>Devices</h2>
-          <p class="hint">Each Planner shows its device ID on its live card (“This laptop is device 7f3a”). With the lock on, the first laptop that sends live codes for a country becomes that country's laptop. Codes from another laptop wait in the Inbox until you press Approve device or Block.</p>
-          <div class="row"><label><input type="checkbox" id="devLock"> Lock each country to its first device</label></div>
-          <div id="devList"></div>
-        </div>
-        <div class="box">
-          <h2>Save and load the game</h2>
-          <div class="row"><span class="hint">Class</span> <span class="seg" id="periodSel"><button type="button" data-p="P2">P2</button><button type="button" data-p="P3">P3</button></span></div>
-          <p class="hint" id="storeHint">Each class is saved in this browser as you go. At the end of every class, press <b>Save game file</b>: it downloads a .json file named with the class and turn.</p>
-          <div class="row"><button class="go" id="backup">Save game file (download)</button> <label class="go" style="border-radius:8px;padding:6px 14px;cursor:pointer;display:inline-block">Load saved game… <input type="file" id="restore" accept=".json,application/json" hidden></label></div>
-          <p class="hint"><b>To continue a saved game:</b> press <b>Load saved game…</b>, find the .json file you saved (usually in Downloads), and open it.</p>
-        </div>
-        <div class="box">
-          <h2>Starting numbers</h2>
-          <p class="hint">Load the JSON exported from the country weighting app. Its Start numbers become opening holdings, and its levels become opening engine levels. Only allowed before turn 1.</p>
-          <label class="light" style="cursor:pointer;display:inline-block">Load weighting JSON <input type="file" id="loadCfg" accept=".json" hidden></label>
-          <div id="cfgInfo" class="hint"></div>
-        </div>
-        <div class="box">
-          <h2>Student school emails</h2>
-          <p class="hint">Stops students sending codes for another country. With <b>Record name</b> on in the Form, paste one line per country here: the country, its ISO code or the student's name, and their school email, for example <code>United States, aden@school.org</code>. Rows sent from a different login are held back and flagged.</p>
-          <textarea id="emailIn" rows="5" placeholder="United States, student@school.org"></textarea>
-          <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span></div>
-          <div class="row"><label><input type="checkbox" id="formEmailToo"> Form codes need the student's own email too</label></div>
-          <p class="hint">On: a Form row only counts when it came from that country's saved email, whatever else the code carries. Countries with no saved email aren't checked.</p>
-          <div id="emailList"></div>
-        </div>
-        <div class="box">
-          <h2>Correction</h2>
-          <div class="row"><label>Country <span class="pick" id="adjC"></span></label></div>
-          <div class="row" id="adjFields"></div>
-          <div class="row"><label>Reason <input id="adjWhy" size="30"></label> <button class="go" id="adjApply">Apply correction</button></div>
-          <div class="row"><button class="danger" id="crisisBtn">Put this country in crisis</button></div>
-        </div>
-        <div class="box" id="serverBox" hidden>
-          <h2>Online desk</h2>
-          <div class="row"><button class="light" id="logCsv">Download action log</button> <button class="light" id="logout">Log out</button></div>
-          <h2 style="margin-top:10px">Desk password</h2>
-          <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
-          <div class="hint" id="pwNote"></div>
-        </div>
-        <div class="box">
-          <h2>Turn and phase</h2>
-          <p class="hint">Put the game at a turn and phase, for example when class already played part of a turn. This doesn't run income or maintenance; fix numbers with Correction. New games start at turn 1, Spending.</p>
-          <div class="row"><label>Turn <input type="number" id="jumpTurn" min="1" value="1"></label> <span class="seg" id="jumpPhase" data-v="SPEND"><button type="button" data-p="NEWS">News &amp; income</button><button type="button" data-p="TRADE">Trading</button><button type="button" data-p="SPEND" class="on">Spending</button></span> <button class="go" id="jumpBtn" type="button">Set</button></div>
-        </div>
-        <div class="box">
-          <h2>Start from a turn code</h2>
-          <p class="hint">Paste a turn code (old SUN1 or new JSON) to set every country's numbers, levels, crisis and greenhouse gas to what it says. Use it to carry on a game played on another dais. It's one step in the log, so Undo takes it back.</p>
-          <textarea id="importIn" rows="3" style="width:100%" placeholder="SUN1|STATE|P2|1|SPEND|… or SUN2:…"></textarea>
-          <div class="row"><button class="go" id="importBtn" type="button">Load these numbers</button> <span class="hint" id="importNote"></span></div>
-        </div>
-        <div class="box"><button class="danger" id="resetGame">Start this class over</button></div>
-      </div>
-      <div class="box">
-        <h2>Settings for gaps in the rules</h2>
-        <p class="hint">Each of these covers something the rules don't settle yet. Change them only before turn 1.</p>
+        </details>
+      </details>
+
+      <details class="sbox">
+        <summary>Fix numbers</summary>
+        <div class="row"><label>Country <span class="pick" id="adjC"></span></label></div>
+        <div class="row" id="adjFields"></div>
+        <div class="row"><label>Reason <input id="adjWhy" size="30"></label> <button class="go" id="adjApply">Apply correction</button> <button class="danger" id="crisisBtn">Put this country in crisis</button></div>
+        <h3>Turn and phase</h3>
+        <div class="row"><label>Turn <input type="number" id="jumpTurn" min="1" value="1"></label> <span class="seg" id="jumpPhase" data-v="SPEND"><button type="button" data-p="NEWS">News &amp; income</button><button type="button" data-p="TRADE">Trading</button><button type="button" data-p="SPEND" class="on">Spending</button></span> <button class="go" id="jumpBtn" type="button">Set</button> <span class="hint">No income or maintenance runs.</span></div>
+      </details>
+
+      <details class="sbox">
+        <summary>Rule settings</summary>
+        <p class="hint">Each covers something the rules don't settle yet. Change them only before turn 1.</p>
         <div id="settings"></div>
-      </div>
+      </details>
+
+      <details class="sbox" id="serverBox" hidden>
+        <summary>Online desk</summary>
+        <div class="row"><button class="light" id="logCsv">Download action log</button> <button class="light" id="logout">Log out</button></div>
+        <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
+        <div class="hint" id="pwNote"></div>
+      </details>
+
+      <div class="row" style="margin-top:14px"><button class="danger" id="resetGame">Start this class over</button></div>
     </div>
   </section>
 </div>
@@ -2001,8 +2003,9 @@ let game, engine, view, server = null;
 const key = () => "sun-dais-" + period;
 // A new class game starts where the class is: turn 1 already played, now in Spending (upgrades and directives).
 // Setup → Turn and phase can move it anywhere.
-const START_AT = { turn: 1, phase: "SPEND" };
-function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [{ type: "jump", ...START_AT, id: "a0", time: new Date().toISOString() }], seq: 0 }; }
+// A new game starts before turn 1, so turn 1's production round runs (a game already under way: Open game file,
+// or Setup → Start from a turn code). Dec 11: starting at turn 1 Spending skipped that income and left zeros.
+function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [], seq: 0 }; }
 function load() {
   game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
   game.config.period = period;
@@ -2120,7 +2123,7 @@ function describe(ev) {
 }
 const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
 // ---------- tabs ----------
-const TABS = [["inbox", "Inbox"], ["board", "Map & numbers"], ["status", "Turn status"], ["dir", "Directives & military"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
+const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
 let tab = "inbox";
 function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "board") renderMap(view.state); }
 for (const [id, label] of TABS) $("tabs").append(el("button", { type: "button", role: "tab", textContent: label, onclick: () => showTab(id) }));
@@ -2277,17 +2280,24 @@ function renderMap(st) {
   if (mapMode === "view" && mapSel && st.countries[mapSel]) {
     const c = mapSel, x = st.countries[c];
     $("mapSide").replaceChildren(el("h2", {}, SunCodes.flagEl(c), " " + cname(c)), el("div", { className: "hint", textContent: game.config.countries[c].player || "" }), x.crisis ? el("span", { className: "tag bad", textContent: "Crisis through turn " + x.crisisUntil }) : null,
-      el("table", {}, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "r", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.levels[k] : "" })))));
+      el("table", {}, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "r", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.levels[k] : "" })))),
+      el("div", { className: "row" }, el("button", { className: "go", type: "button", textContent: "⚔ Attack " + cname(c), onclick: () => { atkMap = null; atkDir = null; $("atkD").value = c; if ($("atkA").value === c) $("atkA").value = ""; atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); toast("Now pick the attacker in the attack box."); } }),
+        el("button", { className: "light", type: "button", textContent: "Troops & attacks", onclick: () => { mapMode = "troops"; mapSel = null; renderMap(view.state); } })));
   } else renderMapSide(st);
 }
 const root_has_map = () => typeof SUN_MAP !== "undefined";
 function renderBoard(st) {
-  const t = el("table", { id: "boardTbl" }, el("tr", {}, el("th", { className: "l", textContent: "Country" }), ...ALL.map((k) => el("th", {}, chip(k, LABEL[k].split(" ")[0]))), ...Object.keys(ENGINES).map((k) => el("th", {}, chip(k, "Lv " + LABEL[k].split(" ")[0]))), el("th", { className: "l", textContent: "" })));
+  // Same look as the Planner's world table: each number sits in a cell tinted with its resource's color.
+  const eng = Object.keys(ENGINES);
+  const head = el("thead", {}, el("tr", {}, el("th", { className: "cn", textContent: "Country" }), ...ALL.map((k) => el("th", { className: "rcol" }, chip(k, LABEL[k].split(" ")[0]))), ...eng.map((k) => el("th", { className: "rcol lv", title: LABEL[k] + " engine level" }, chip(k, "Lv")))));
+  const body = el("tbody");
   for (const c of sorted()) {
     const x = st.countries[c];
-    t.append(el("tr", { className: x.crisis ? "crisis" : "" }, el("td", { className: "l" }, SunCodes.flagEl(c), " " + cname(c)), ...ALL.map((k) => el("td", { textContent: x.hold[k] })), ...Object.keys(ENGINES).map((k) => el("td", { textContent: x.levels[k] })), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag bad", textContent: "crisis to turn " + x.crisisUntil }) : null)));
+    body.append(el("tr", { className: x.crisis ? "crisis" : "" }, el("td", { className: "cn" }, SunCodes.flagEl(c), " " + cname(c), x.crisis ? el("span", { className: "tag bad", style: "margin-left:6px", textContent: "crisis to turn " + x.crisisUntil }) : null),
+      ...ALL.map((k) => el("td", { className: "rcol", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: x.hold[k] }))),
+      ...eng.map((k) => el("td", { className: "rcol lv" }, el("span", { textContent: x.levels[k] })))));
   }
-  $("board").replaceChildren(t);
+  $("board").replaceChildren(el("table", { id: "boardTbl" }, head, body));
 }
 $("bigBoard").onchange = () => $("p-board").classList.toggle("proj", $("bigBoard").checked);
 function renderStatus(st) {
@@ -2458,6 +2468,12 @@ async function tryClipboard() {
 }
 $("pasteTry").onclick = tryClipboard;
 async function readFile(f) {
+  if (/\.json$/i.test(f.name)) { // a game file, or Planner codes saved as JSON
+    const text = await f.text(); let o = null; try { o = JSON.parse(text); } catch {}
+    if (o && o.app === "sun-actions") { intake([[(o.codes || []).join(" ")]], f.name); return; }
+    if (o && (o.app === "sun-dais-game" || (o.config && Array.isArray(o.events)))) { await openGameFile(f, text); return; }
+    toast("That .json isn't a SUN game file.", true); return;
+  }
   try {
     const rows = /\.xlsx$/i.test(f.name) ? await XlsxLite.readXlsx(await f.arrayBuffer()) : XlsxLite.readCsv(await f.text());
     intake(rows, f.name);
@@ -2532,7 +2548,7 @@ function mapChange(fn) {
   mapUndo.push(JSON.stringify(mapEdits())); if (mapUndo.length > 40) mapUndo.shift();
   fn(mapEdits()); game.config.map.ver = (game.config.map.ver || 0) + 1; save(); render();
 }
-const MAP_MODES = [["view", "View"], ["troops", "Troops"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
+const MAP_MODES = [["view", "View"], ["troops", "Troops & attacks"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
 function renderMapTools() {
   $("mapMode").replaceChildren(...MAP_MODES.map(([v, t]) => el("button", { type: "button", className: mapMode === v ? "on" : "", textContent: t, onclick: () => { mapMode = v; mapSel = null; mapDraft = []; troopSel = {}; renderMap(view.state); } })));
   $("mapUndo").disabled = !mapUndo.length;
@@ -2561,7 +2577,7 @@ function lineUpAttack(u, target) {
   const st = view.state, own = engine.ownerOf(st, target);
   atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = u.n;
   $("atkHome").checked = !!SunMap.prov(target)?.cap && provHome(target) === own; atkMap = { units: [u.id], toProv: target };
-  showTab("dir"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
+  showTab("board"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
 }
 function renderTroopSide(st, box, H) {
   const hint = (t) => el("p", { className: "hint", textContent: t });
@@ -2734,7 +2750,7 @@ function renderLive() {
   $("liveKey").textContent = game.config.room || "(made when you turn it on)";
 }
 $("liveToggle").onclick = () => { game.config.live = !liveOn(); save(); if (liveOn()) liveStart(); else liveStop(); render(); };
-$("liveChip").onclick = () => { showTab("setup"); $("liveBox").scrollIntoView({ behavior: "smooth" }); };
+$("liveChip").onclick = () => { showTab("setup"); $("liveBox").open = true; $("liveBox").scrollIntoView({ behavior: "smooth" }); };
 $("liveNewKey").onclick = () => { if (!confirm("Make a new class key? Planners will need the next turn code (pasted from Teams) to find the game again.")) return; game.config.room = SunNet.newRoom(); save(); if (liveOn()) liveStart(); render(); };
 $("sayBtn").onclick = () => { const t = $("sayIn").value.trim(); game.say = t ? { text: t, at: Date.now() } : null; save(); liveBroadcast(true); toast(t ? (SunNet.upCount() ? "Message sent to every Planner." : "Saved. It goes out when the live link connects.") : "Message cleared."); };
 
@@ -2825,7 +2841,7 @@ function renderDirectives(st) {
       const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
       const mil = el("input", { type: "checkbox" });
       const ghg = el("input", { type: "number", value: 0, title: "For example −20 for a carbon capture directive" });
-      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); mapOrder(d); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
+      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); mapOrder(d); showTab("board"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
       box.append(el("div", { className: "row" }, attackBtn, el("button", { className: "light", textContent: "Copy for AI judge", onclick: (ev) => { const text = judgePacket(d, st); navigator.clipboard.writeText(text).then(() => { ev.target.textContent = "Copied ✓"; }, () => { const ta = el("textarea", { rows: 8, readOnly: true, value: text, style: "width:100%" }); ev.target.after(ta); ta.select(); ev.target.textContent = "Press Ctrl+C to copy the highlighted text"; }); } }), el("label", {}, mil, " Military action")),
         el("div", { className: "row" }, outcome),
         el("div", { className: "row" }, el("label", {}, "Greenhouse gas change if it succeeds ", ghg), el("span", { className: "hint", textContent: "e.g. −20 for carbon capture" })),
@@ -2932,6 +2948,12 @@ function renderLog() {
 // ---------- setup ----------
 function renderSetup(st) {
   for (const b of $("periodSel").children) b.classList.toggle("on", b.dataset.p === period);
+  const sum = (id, text, cls) => { $(id).textContent = text; $(id).className = "sum " + (cls || ""); };
+  sum("sumGame", period + " · turn " + (st.turn || "–") + ", " + (PHASE_LABEL[st.phase] || st.phase) + " · " + game.events.filter((x) => !x.voided).length + " actions");
+  sum("sumForm", game.config.formLink ? "set ✓" : "not set", game.config.formLink ? "ok" : "warn");
+  sum("sumLive", liveOn() ? "on · key " + (game.config.room || "") : "off", liveOn() ? "ok" : "");
+  const nEmail = Object.keys(emails()).length;
+  sum("sumWho", nEmail + " email(s) · laptop lock " + (game.config.devLock === false ? "off" : "on") + (pinsOn() ? " · PINs on" : ""));
   if (!game.config.countries[$("adjC").value]) $("adjC").value = sorted()[0];
   if (!$("adjFields").children.length) for (const k of ALL) $("adjFields").append(el("label", {}, chip(k), " ", el("input", { type: "number", id: "adj" + k, value: 0 })));
   renderEmails();
@@ -2955,10 +2977,12 @@ $("adjApply").onclick = () => {
 };
 $("crisisBtn").onclick = () => { const r = prompt("Reason for putting " + cname($("adjC").value) + " in crisis:"); if (r) try { commit({ type: "crisis", c: $("adjC").value, reason: r }); } catch (e) { alert(e.message); } };
 $("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(SunCodes.gameFile(game), null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
-$("restore").onchange = async (e) => {
-  const f = e.target.files[0]; if (!f) return;
+$("restore").onchange = async (e) => { const f = e.target.files[0]; if (f) await openGameFile(f); e.target.value = ""; };
+$("openGame").onclick = () => $("restore").click();
+$("saveGame").onclick = () => $("backup").click();
+async function openGameFile(f, text) {
   try {
-    const g = SunCodes.readGameFile(await f.text()); // any version: older files have no app/v/savedAt
+    const g = SunCodes.readGameFile(text ?? await f.text()); // any version: older files have no app/v/savedAt
     const from = g.config.period || period;
     if (from !== period) {
       if (server) throw Error("That file is for " + from + ", but this site holds " + period + ". Load it on the " + from + " site.");
@@ -2968,9 +2992,9 @@ $("restore").onchange = async (e) => {
     const test = SunEngine.create({ ...g.config, period }).replay(g.events);
     const st = test.state;
     if (!confirm("Load " + f.name + "?\n\n" + period + ", turn " + st.turn + ", " + (SunEngine.PHASE_LABEL[st.phase] || st.phase) + ", " + g.events.filter((x) => !x.voided).length + " actions." + (test.broken.length ? "\n\nWarning: " + test.broken.length + " action(s) in it no longer apply (for example, it was saved by an older version of the app)." : "") + "\n\nThis replaces the " + period + " game shown now.")) return;
-    game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render();
-  } catch (err) { alert(err.message); } e.target.value = "";
-};
+    game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render(); toast("Opened " + f.name + ".");
+  } catch (err) { alert(err.message); }
+}
 $("loadCfg").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
@@ -3033,22 +3057,21 @@ function renderNotes(st) {
   if (!$("noteList")) return;
   const notes = game.notes || [];
   const turns = [...new Set(notes.map((n) => n.turn))].sort((a, b) => b - a);
-  $("noteFilter").replaceChildren(...[["all", "All"], ["dais", "Mine"], ["ai", "AI"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
-  const show = notes.filter((n) => noteFilter === "all" || n.by === noteFilter || "t" + n.turn === noteFilter).slice().reverse();
+  $("noteFilter").replaceChildren(...[["all", "All"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
+  const show = notes.filter((n) => noteFilter === "all" || "t" + n.turn === noteFilter).slice().reverse();
   $("noteList").replaceChildren(...(show.length ? show.map((n) => {
     const text = el("div", { style: "white-space:pre-wrap", textContent: n.text });
     return el("div", { className: "box", style: "margin:8px 0" },
-      el("div", { className: "row" }, el("span", { className: "tag " + (n.by === "ai" ? "info" : "ok"), textContent: n.by === "ai" ? "AI" : "Dais" }), el("span", { className: "hint", textContent: "Turn " + n.turn + (n.phase ? ", " + (PHASE_LABEL[n.phase] || n.phase) : "") + " · " + new Date(n.at).toLocaleString() }), n.c ? el("span", {}, SunCodes.flagEl(n.c), " " + cname(n.c)) : null, el("span", { className: "grow" }),
+      el("div", { className: "row" }, el("span", { className: "hint", textContent: "Turn " + n.turn + (n.phase ? ", " + (PHASE_LABEL[n.phase] || n.phase) : "") + " · " + new Date(n.at).toLocaleString() }), n.c ? el("span", {}, SunCodes.flagEl(n.c), " " + cname(n.c)) : null, el("span", { className: "grow" }),
         el("button", { className: "light", type: "button", textContent: "Edit", onclick: () => { const v = prompt("Edit note", n.text); if (v != null && v.trim()) { n.text = v.trim(); n.edited = new Date().toISOString(); save(); renderNotes(view.state); } } }),
         el("button", { className: "light", type: "button", textContent: "Delete", onclick: () => { if (confirm("Delete this note?")) { game.notes = game.notes.filter((x) => x !== n); save(); renderNotes(view.state); } } })),
       text);
   }) : [el("p", { className: "hint", textContent: "No notes yet." })]));
 }
-for (const b of $("noteBy").children) b.onclick = () => { $("noteBy").dataset.v = b.dataset.b; for (const x of $("noteBy").children) x.classList.toggle("on", x === b); };
 $("noteAdd").onclick = () => {
   const text = $("noteIn").value.trim(); if (!text) return;
   const st = view.state;
-  (game.notes ||= []).push({ id: "n" + Date.now().toString(36), at: new Date().toISOString(), by: $("noteBy").dataset.v || "dais", turn: st.turn, phase: st.phase, c: noteC() || undefined, text });
+  (game.notes ||= []).push({ id: "n" + Date.now().toString(36), at: new Date().toISOString(), turn: st.turn, phase: st.phase, c: noteC() || undefined, text });
   $("noteIn").value = ""; $("noteC").value = ""; save(); renderNotes(st); toast("Note added.");
 };
 
