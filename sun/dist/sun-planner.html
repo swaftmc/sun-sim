@@ -2027,25 +2027,47 @@ function nostrAdapter(url) {
       const pub = hex(key.px);
       let ws; try { ws = new WebSocket(url); } catch (e) { return reject(e); }
       let ready = false;
-      const api = {
-        send(obj) {
-          if (ws.readyState !== 1) throw new Error("connection closed");
+      // Public Nostr relays rate-limit posts ("slow down"), so posts wait in a short queue and go out one at a time,
+      // at most one every 1.2 s. If the relay still says slow down, posting pauses (10 s, doubling up to 2 minutes).
+      const queue = []; let pauseUntil = 0, pause = 0, timer = null, lastPost = 0;
+      const flush = () => {
+        timer = null;
+        if (ws.readyState !== 1) { queue.length = 0; return; }
+        const wait = Math.max(pauseUntil, lastPost + 1200) - Date.now();
+        if (wait > 0) { timer = setTimeout(flush, wait); return; }
+        const obj = queue.shift(); if (!obj) return;
+        post(obj); lastPost = Date.now();
+        if (queue.length) timer = setTimeout(flush, 1200);
+      };
+      const post = (obj) => {
           const ev = { pubkey: pub, created_at: Math.floor(Date.now() / 1000), kind: KIND, tags: [["t", tag]], content: JSON.stringify(obj) };
           const id = sha256(enc.encode(JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content])));
           ev.id = hex(id); ev.sig = hex(schnorrSign(id, key, crypto.getRandomValues(new Uint8Array(32))));
           ws.send(JSON.stringify(["EVENT", ev]));
+      };
+      const api = {
+        lowRate: true, // the multiplexer keeps big state messages off Nostr while another relay can carry them
+        send(obj) {
+          if (ws.readyState !== 1) throw new Error("connection closed");
+          if (obj && obj.t === "state") for (let i = queue.length - 1; i >= 0; i--) if (queue[i].t === "state") queue.splice(i, 1); // only the newest state matters
+          queue.push(obj); while (queue.length > 20) queue.shift();
+          if (!timer) flush();
         },
-        close() { try { if (ws.readyState === 1) ws.send(JSON.stringify(["CLOSE", sub])); ws.close(); } catch (e) {} },
+        close() { clearTimeout(timer); queue.length = 0; try { if (ws.readyState === 1) ws.send(JSON.stringify(["CLOSE", sub])); ws.close(); } catch (e) {} },
       };
       const go = () => { if (!ready) { ready = true; resolve(api); } };
-      ws.onopen = () => { ws.send(JSON.stringify(["REQ", sub, { kinds: [KIND], "#t": [tag], since: Math.floor(Date.now() / 1000) - 30 }])); setTimeout(go, 3000); };
+      ws.onopen = () => { if (ws.readyState === 1) ws.send(JSON.stringify(["REQ", sub, { kinds: [KIND], "#t": [tag], since: Math.floor(Date.now() / 1000) - 30 }])); setTimeout(go, 3000); };
       ws.onerror = () => { if (!ready) reject(new Error("could not open connection (blocked or unreachable)")); };
       ws.onclose = e => { if (!ready) reject(new Error("connection closed, code " + e.code)); else onDown("closed"); };
       ws.onmessage = ev => {
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m[0] === "EOSE" && m[1] === sub) go();
         else if (m[0] === "EVENT" && m[1] === sub && m[2]) { try { onMsg(JSON.parse(m[2].content)); } catch (e) {} }
-        else if (m[0] === "OK" && m[2] === false) log(url, "relay rejected post:", m[3]);
+        else if (m[0] === "OK" && m[2] === false) {
+          const why = String(m[3] || "");
+          if (/rate|slow|limit/i.test(why)) { pause = Math.min(120000, pause ? pause * 2 : 10000); pauseUntil = Date.now() + pause; log(url, "rate-limited, pausing posts for", pause / 1000, "s"); }
+          else log(url, "relay rejected post:", why);
+        } else if (m[0] === "OK" && m[2] === true && pause) pause = Math.max(0, pause / 2 | 0);
       };
     });
   } };
@@ -2188,9 +2210,11 @@ function send(obj) {
   const msgs = text.length <= CHUNK ? [m] : Array.from({ length: Math.ceil(text.length / CHUNK) }, (_, k, a) => ({ t: "chunk", mid: m.mid, from: me, k, n: Math.ceil(text.length / CHUNK), d: text.slice(k * CHUNK, (k + 1) * CHUNK) }));
   const ups = [...links.values()].filter((l) => l.state === "up");
   const primaries = ups.filter((l) => !l.svc.backup).length;
+  const bulky = obj.t === "state" || msgs.length > 1, strong = ups.some((l) => !l.svc.backup && !l.api.lowRate);
   let paths = 0;
   for (const l of ups) {
     if (l.svc.backup && primaries >= 2) continue;
+    if (l.api.lowRate && bulky && strong) continue; // Nostr rate-limits: state goes over MQTT or PubNub when one is up
     try { for (const x of msgs) { const p = l.api.send(x); if (p && p.catch) p.catch((e) => log(l.svc.name, "send failed", e.message)); } paths++; }
     catch (e) { down(l.svc, e.message, room); }
   }
