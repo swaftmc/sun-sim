@@ -153,3 +153,22 @@ th { font-size:12px; color:var(--muted); font-weight:600; }
 .codebox { font:12px/1.35 ui-monospace, Consolas, Menlo, monospace; word-break:break-all; background:var(--soft); border:1px dashed var(--line); padding:8px 10px; border-radius:8px; user-select:all; max-height:120px; overflow:auto; }
 textarea.code { width:100%; font:12px ui-monospace, Consolas, monospace; border:1px solid var(--line); border-radius:8px; padding:8px; }
 footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 26px; }
+/* smaller states (provinces) and infantry battalions */
+.sunmap .provs { pointer-events:none; }
+.sunmap .provs.click { pointer-events:auto; }
+.sunmap .prov path { fill:transparent; stroke:#2d5a1f; stroke-width:.35; stroke-opacity:.55; stroke-dasharray:1.6 1.2; }
+.sunmap .provs.click .prov { cursor:pointer; }
+.sunmap .provs.click .prov:hover path:first-child { fill:#ffffff38; }
+.sunmap .prov.taken path:first-child { stroke-opacity:.9; }
+.sunmap .prov .heldfill { stroke:none; }
+.sunmap .prov.sel path:first-child { stroke:#fff; stroke-width:1.6; stroke-dasharray:none; stroke-opacity:1; fill:#ffffff30; }
+.sunmap .prov.target path:first-child { stroke:#ff3b3b; stroke-width:1.8; stroke-dasharray:none; stroke-opacity:1; fill:#ff3b3b33; }
+.sunmap .provlbls { pointer-events:none; }
+.sunmap .provown { font-size:6px; fill:#3b0a0a; font-weight:800; }
+.sunmap .capstar { font-size:7px; fill:#7a5a00; text-anchor:middle; }
+.sunmap .unit rect { fill:#1d2a3a; stroke:#fff; stroke-width:.7; }
+.sunmap .unit text { font-size:6.4px; fill:#fff; font-weight:700; text-anchor:middle; font-family:system-ui,sans-serif; pointer-events:none; }
+.sunmap .unit.mine rect { fill:#8a5b00; stroke:#ffd23f; }
+.sunmap .unit.sel rect { stroke:#ff3b3b; stroke-width:1.6; }
+.sunmap .unit.click { cursor:pointer; }
+.sunmap .unit.foe rect { fill:#7a1d1d; }

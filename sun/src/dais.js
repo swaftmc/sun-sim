@@ -196,6 +196,7 @@ function turnCode() {
     map: mapJson && mapJson.length < 1500 ? game.config.map : null,
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
+    mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
   });
 }
 async function copyTurnCode() {

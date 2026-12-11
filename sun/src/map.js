@@ -4,8 +4,11 @@
 // SunMap.draw(host, {
 //   codes, fill(c), label(c), title(c), onPick(c), selected, mine, badge(c),
 //   edits: { regions: { ISO: { label, holder } }, markers: [{ id, x, y, type, label, owner }], areas: [{ id, pts, label, owner }] },
-//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …]
+//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …],
+//   provinces: bool (draw the smaller states from SUN_PROVINCES), mil: { o: { prov: owner }, u: [units] },
+//   onProv(p), selProv, targetProv, onUnit(u), selUnit, unitCls(u)
 // })
+// Units may be { id, c, prov, n, type } or the turn code's compact [c, prov, n, type].
 (function (root) {
   const NS = "http://www.w3.org/2000/svg";
   const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
@@ -57,6 +60,24 @@
         bx.append(mk("circle", { r: 7.5 })); const bt = mk("text", { y: 3.3 }); bt.textContent = b.text; bx.append(bt); labels.append(bx);
       }
     }
+    const P = root.SUN_PROVINCES, mil = o.mil || {}, owners = mil.o || {};
+    if (o.provinces && P) {
+      const pg = mk("g", { class: "provs" + (o.onProv ? " click" : "") }), plbl = mk("g", { class: "provlbls" });
+      const want = new Set(codes);
+      for (const p of P.provinces) {
+        if (!want.has(p.c)) continue;
+        const own = owners[p.id] || p.c, taken = own !== p.c;
+        const g = mk("g", { class: "prov" + (p.id === o.selProv ? " sel" : "") + (p.id === o.targetProv ? " target" : "") + (taken ? " taken" : ""), "data-p": p.id });
+        g.append(mk("path", { d: p.d }));
+        if (taken) g.append(mk("path", { d: p.d, fill: "url(#held)", class: "heldfill" }));
+        const t = mk("title"); t.textContent = (p.name || p.id) + " (" + p.id + ")" + (p.cap ? " · capital" : "") + "\nHeld by " + (o.nameOf ? o.nameOf(own) : own); g.append(t);
+        if (o.onProv) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onProv(p, own); });
+        pg.append(g);
+        if (taken) { const h = mk("text", { x: p.x, y: p.y + 3, class: "lbl provown" }); h.textContent = own; plbl.append(h); }
+        if (p.cap) { const s2 = mk("text", { x: p.x, y: p.y - 5, class: "capstar" }); s2.textContent = "★"; plbl.append(s2); }
+      }
+      svg.append(pg); over.append(plbl);
+    }
     for (const a of E.areas || []) {
       if (!a.pts || a.pts.length < 3) continue;
       const g = mk("g", { class: "area" + (o.onArea ? " click" : "") });
@@ -81,6 +102,22 @@
       pins.append(g);
     }
     svg.append(pins);
+    if (P && mil.u && mil.u.length) { // infantry battalions, one chip per battalion, stacked in their province
+      const at = {}; for (const p of P.provinces) at[p.id] = p;
+      const ug = mk("g", { class: "units" }), stack = {};
+      for (const raw of mil.u) {
+        const u = Array.isArray(raw) ? { c: raw[0], prov: raw[1], n: raw[2], type: raw[3] || "inf" } : raw;
+        const p = at[u.prov]; if (!p) continue;
+        const k = stack[u.prov] = (stack[u.prov] || 0) + 1;
+        const g = mk("g", { class: "unit" + (u.c === o.mine ? " mine" : "") + (o.selUnit && u.id === o.selUnit ? " sel" : "") + (o.onUnit ? " click" : "") + (o.unitCls ? " " + o.unitCls(u) : ""), transform: "translate(" + (p.x) + "," + (p.y + 9 + (k - 1) * 11) + ")" });
+        g.append(mk("rect", { x: -17, y: -5.5, width: 34, height: 11, rx: 2.5 }));
+        const t = mk("text", { y: 3 }); t.textContent = "⚔ " + u.c + " " + u.n; g.append(t);
+        const tt = mk("title"); tt.textContent = "Infantry: " + u.n + " Military of " + (o.nameOf ? o.nameOf(u.c) : u.c) + " in " + (p.name || p.id); g.append(tt);
+        if (o.onUnit) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onUnit(u, p); });
+        ug.append(g);
+      }
+      svg.append(ug);
+    }
     if (o.draft && o.draft.length) {
       const d = mk("g", { class: "draft" });
       d.append(mk("polyline", { points: o.draft.map((p) => p.join(",")).join(" ") }));
@@ -128,5 +165,5 @@
   }
   // A light-to-dark scale for "color by resource".
   function scale(v, max, hue = 95) { if (!max) return LAND; const t = Math.max(0, Math.min(1, v / max)); return `hsl(${hue} ${55 + 25 * t}% ${82 - 42 * t}%)`; }
-  root.SunMap = { draw, scale, MARKERS, LAND };
+  root.SunMap = { draw, scale, MARKERS, LAND, provsOf: (c) => (root.SUN_PROVINCES?.provinces || []).filter((p) => p.c === c), prov: (id) => (root.SUN_PROVINCES?.provinces || []).find((p) => p.id === id) };
 })(typeof globalThis !== "undefined" ? globalThis : this);
