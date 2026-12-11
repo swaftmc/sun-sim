@@ -3416,8 +3416,31 @@ function liveMsg(m) {
       if (slip?.id) ids.push(slip.id); // dropped codes get no receipt, so the Planner sends them again later
     }
     if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true, dev: devOf(m) });
-    if (ids.length) SunNet.send({ t: "got", ids, dais: daisInfo() });
-  } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
+    if (ids.length) {
+      SunNet.send({ t: "got", ids, dais: daisInfo() });
+      const bad = liveProblems(ids); // tell the Planner right away why a code can't go in, instead of on the next turn code
+      if (bad.length) SunNet.send({ t: "nope", items: bad, dais: daisInfo() });
+    }
+  } else if (m.t === "bug" && typeof m.text === "string") liveBug(m, sender);
+  else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
+}
+// Codes that came in live but can't be applied as they are: the reason goes back to the student's Planner.
+const NOPE = ["bad", "error", "late", "fake"];
+function liveProblems(ids) {
+  const want = new Set(ids);
+  return inboxView().filter((r) => r.slip?.id && want.has(r.slip.id) && NOPE.includes(r.status))
+    .slice(0, 24).map((r) => ({ id: r.slip.id, c: r.slip.c, why: String(r.error || "The dais couldn't apply it.").slice(0, 200) }));
+}
+// "Report a problem" from a Planner: lands in Notes with what the Planner saw. At most 3 a device per 10 minutes.
+const bugSeen = new Map();
+function liveBug(m, sender) {
+  const now = Date.now(), list = (bugSeen.get(sender) || []).filter((t) => now - t < 600000);
+  if (list.length >= 3) return liveDrop(game.config.countries[m.c] ? cname(m.c) : "an unknown device", "fast");
+  list.push(now); bugSeen.set(sender, list);
+  const st = view.state, c = typeof m.c === "string" && game.config.countries[m.c] ? m.c : undefined;
+  const diag = typeof m.diag === "string" ? m.diag.slice(0, 600) : "";
+  (game.notes ||= []).push({ id: "n" + now.toString(36), at: new Date().toISOString(), turn: st.turn, phase: st.phase, c, text: "Problem report" + (c ? " from " + cname(c) : "") + ": " + m.text.slice(0, 600) + (diag ? "\n(" + diag + ")" : "") });
+  save(); renderNotes(st); toast("Problem report" + (c ? " from " + cname(c) : "") + " added to Notes.");
 }
 function liveBroadcast(force) {
   if (!liveOn() || !SunNet.upCount()) return;

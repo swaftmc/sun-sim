@@ -220,6 +220,7 @@ function renderPlan() {
       el("div", { className: "k", textContent: KIND_NAME[it.kind] + (KIND_PHASE[it.kind] === "SPEND" && phase() !== "SPEND" ? " · applied in Spending" : "") }),
       el("div", { className: "s", textContent: it.summary }), extra, reqNote(it, s),
       it.got && s === "sent" ? el("div", { className: "hint", textContent: "The dais received it ✓" }) : null,
+      it.nope && s !== "done" ? el("div", { className: "msg bad", textContent: "✗ The dais says: " + it.nope.why }) : null,
       it.showQr ? el("div", { className: "qr", innerHTML: qrSvg(codeOf(it)) }) : null,
       el("div", { className: "x" }, el("span", { className: "tag " + cls, textContent: s === "sent" && it.got ? "Received · waiting for its phase" : label }),
         el("button", { className: "btn small", type: "button", textContent: it.showQr ? "Hide QR" : "QR", title: "Show this action's code as a QR (backup for scanning)", onclick: () => { it.showQr = !it.showQr; renderPlan(); } }),
@@ -241,6 +242,7 @@ function reqNote(it, s) {
 }
 function removeItem(it) {
   if ((status(it) === "sent" || status(it) === "partner") && !confirm("You already sent this. Remove it from your plan anyway? (If the dais applies it, it still counts.)")) return;
+  if (it.kind === "TRD" && it.req && !it.ans && SunNet.upCount()) netSend({ t: "tcan", id: it.id, c: st.country, to: it.d.to }); // withdraw the request
   st.plan = st.plan.filter((x) => x !== it); save(); renderAll();
 }
 const formLink = () => board()?.formLink || CONFIG.FORM_LINK || "";
@@ -609,7 +611,7 @@ function fromMyDais(m) {
   return true;
 }
 function liveMsg(m) {
-  if ((m.t === "state" || m.t === "got") && !fromMyDais(m)) return;
+  if ((m.t === "state" || m.t === "got" || m.t === "nope") && !fromMyDais(m)) return;
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
     if (m.dais && typeof m.dais === "object") st.daisInfo = { id: st.daisId, period: String(m.dais.period || "").slice(0, 8), room: st.room };
@@ -620,8 +622,23 @@ function liveMsg(m) {
   } else if (m.t === "got" && Array.isArray(m.ids)) {
     let hit = false; for (const it of st.plan) if (m.ids.includes(it.id) && !it.got) { it.got = true; hit = true; }
     if (hit) { save(); renderPlan(); }
-  } else if (m.t === "treq") gotReq(m);
+  } else if (m.t === "nope" && Array.isArray(m.items)) gotNope(m.items);
+  else if (m.t === "treq") gotReq(m);
   else if (m.t === "tans") gotAns(m);
+  else if (m.t === "tcan") gotCancel(m);
+}
+// The dais says a code I sent can't go in as it is (wrong turn, phase over, not enough resources...).
+function gotNope(items) {
+  const hit = [];
+  for (const x of items.slice(0, 24)) {
+    if (!x || typeof x.id !== "string" || typeof x.why !== "string") continue;
+    const it = st.plan.find((i) => i.id === x.id && i.c === st.country);
+    if (!it || it.nope?.why === x.why) continue;
+    it.nope = { why: x.why.slice(0, 200), at: new Date().toISOString() }; hit.push(it);
+  }
+  if (!hit.length) return;
+  save(); renderPlan();
+  toast("The dais couldn't apply " + (hit.length > 1 ? hit.length + " of your actions" : KIND_NAME[hit[0].kind].toLowerCase()) + ": " + hit[0].nope.why, true);
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
@@ -665,7 +682,16 @@ function gotAns(m) {
   it.ans = { ok: !!m.ok, at: new Date().toISOString() }; save(); renderPlan();
   toast(nameOf(m.c) + (m.ok ? " accepted your trade ✓" : " declined your trade."), !m.ok);
 }
-const openReqs = () => (board() ? st.treqs.filter((r) => !r.ans && r.to === st.country && r.period === st.period && r.turn === turn()) : []);
+// The other country withdrew a request it sent me.
+function gotCancel(m) {
+  if (typeof m.id !== "string" || m.to !== st.country) return;
+  const r = st.treqs.find((x) => x.id === m.id && x.c === m.c);
+  if (!r || r.cancelled) return;
+  r.cancelled = true; save(); renderReqs();
+  const mine = st.plan.find((x) => x.fromReq === r.id && x.turn === turn());
+  toast(nameOf(m.c) + " withdrew its trade request." + (mine ? " You had accepted it: remove your half from your plan if the trade is off." : ""), true);
+}
+const openReqs = () => (board() ? st.treqs.filter((r) => !r.ans && !r.cancelled && r.to === st.country && r.period === st.period && r.turn === turn()) : []);
 // The request from my side: I give what they get, and get what they give.
 const reqMine = (r) => ({ to: r.c, give: { ...r.get }, get: { ...r.give } });
 function reqChecks(r) { const g = gate(); return g.length ? g : tradeChecks(r.c, reqMine(r).give, reqMine(r).get, project()); }
@@ -727,7 +753,29 @@ function renderLive() {
     other ? el("p", { className: "msg warn", textContent: "Another dais" + (liveState.other.period ? " (" + liveState.other.period + ")" : "") + " is using this code. This Planner stays with the one it found first. If your teacher made a new code, type it again." }) : null,
     el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Connect", onclick: () => { setRoom(key.value); } })),
     ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)),
-    el("p", { className: "hint", id: "myDevice" }, "This laptop is ", el("b", { className: "num", textContent: "device " + DEV }), " on the dais."));
+    el("p", { className: "hint", id: "myDevice" }, "This laptop is ", el("b", { className: "num", textContent: "device " + DEV }), " on the dais."),
+    bugBox());
+}
+// ---------- report a problem ----------
+// Goes to the dais's Notes with what this Planner sees. With no live link it is copied, to paste in Teams.
+function bugDiag() {
+  const b = board(), s = liveState.status;
+  return [st.country || "no country", st.period, b ? "turn " + b.turn + " " + phase() : "no numbers yet", "device " + DEV,
+    "dais " + (st.daisId ? "found" : "not found"), "links " + (s.filter((x) => x.state === "up").map((x) => x.name).join("/") || "none"),
+    thisTurn().length + " actions this turn"].join(", ");
+}
+let bugEl = null; // made once, so a link status redraw doesn't wipe what the student is typing
+function bugBox() {
+  if (bugEl) return bugEl;
+  const txt = el("textarea", { id: "bugIn", rows: 2, placeholder: "What went wrong?", style: "width:100%;margin-top:4px" });
+  const send = el("button", { className: "btn small", type: "button", id: "bugSend", textContent: "Report a problem", onclick: async () => {
+    const text = txt.value.trim(); if (!text) { txt.focus(); toast("Write what went wrong first.", true); return; }
+    const msg = { t: "bug", c: st.country, text: text.slice(0, 600), diag: bugDiag(), to: st.daisId || undefined };
+    if (SunNet.upCount() && netSend(msg) > 0) { txt.value = ""; toast("Sent to the dais ✓"); return; }
+    const all = "Problem report from " + (nameOf(st.country) || "a Planner") + ": " + text + " (" + msg.diag + ")";
+    try { await navigator.clipboard.writeText(all); toast("No live link, so it was copied. Paste it to your teacher in Teams."); } catch { toast("No live link. Tell your teacher in Teams: " + text, true); }
+  } });
+  return (bugEl = el("details", { className: "bug", style: "margin-top:8px" }, el("summary", { className: "hint", textContent: "Something not working?" }), txt, send));
 }
 $("liveChip").onclick = () => { liveState.open = !liveState.open; renderLive(); if (liveState.open) $("liveCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
 function renderSay() {
