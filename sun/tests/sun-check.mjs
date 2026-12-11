@@ -29,6 +29,44 @@ ok(b.turn === 1 && Object.keys(b.countries).length === 34 && b.countries.USA.pop
 ok(b.formLink.endsWith("CODE") && b.room === "ab12cd34" && b.pins && b.applied.has("A1") && b.open.has("B2") && b.rejected.has("C3"), "turn code extras");
 ok(b.resolutions[0].title === "Clean seas" && b.map.regions.UKR.holder === "RUS", "resolutions and map edits");
 threw = false; try { C.parseState(tc.slice(0, tc.length - 40)); } catch { threw = true; } ok(threw, "cut-off turn code is caught");
+// SUN2 (JSON) turn code, and the older formats still read
+const ex = { formLink: "https://forms.office.com/x?id=1&r9=CODE", room: "ab12cd34", pins: true, applied: ["A1"], open: ["B2"], rejected: ["C3"], resolutions: [{ n: 2, title: "Clean seas \"ok\" | é" }], map: { regions: { UKR: { holder: "RUS" } }, markers: [], areas: [] }, mil: { o: { "UKR-1": "RUS" }, u: [{ id: "u1", c: "RUS", prov: "UKR-1", n: 3, type: "army" }] } };
+const sun2 = C.stateCode(g.stateCode(st), ex), sun1 = C.stateCode(g.stateCode(st), ex, { format: "SUN1" });
+ok(/^SUN2:[A-Za-z0-9_-]+\.[0-9A-Z]{4}$/.test(sun2), "stateCode makes SUN2 by default");
+const plain = (x) => JSON.stringify(x, (k, v) => (v instanceof Set ? [...v].sort() : v));
+const b2 = C.parseState("Turn 1:\n" + sun2.slice(0, 700) + "\n" + sun2.slice(700) + " ​\nthanks");
+ok(b2.checked && b2.turn === 1 && Object.keys(b2.countries).length === 34 && b2.countries.USA.pop === 34 && b2.resolutions[0].title === ex.resolutions[0].title && b2.mil.u[0].prov === "UKR-1", "SUN2 round trip (line breaks, text after it)");
+ok(plain(b2) === plain(C.parseState(sun1)), "SUN2 and SUN1 give the same turn");
+const oldCode = C.stateCode(g.stateCode(st), { ...ex, mil: undefined }, { format: "SUN1" }); // as older dais pages made it
+const old = C.parseState(oldCode.slice(0, 400) + "\n" + oldCode.slice(400)); ok(oldCode.startsWith("SUN1|STATE|") && old.turn === 1 && old.mil === null && old.room === "ab12cd34" && old.checked, "old SUN1 codes still parse (no mil)");
+ok(C.parseState(sun1).mil.o["UKR-1"] === "RUS", "SUN1 W= field read as mil");
+ok(C.parseState(g.stateCode(st)).turn === 1 && C.parseState(g.stateCode(st)).mil === null, "plain engine SUN1 code still parses");
+const j = C.turnJson(g.stateCode(st), ex);
+const bj = C.parseState("here:\n" + JSON.stringify(j, null, 2).replace(/"app"/, "“app”"));
+ok(!bj.checked && plain({ ...bj, checked: true }) === plain(b2), "plain JSON pasted directly parses (even with curly quotes)");
+const verbose = { ...j, cols: undefined, countries: Object.fromEntries(Object.entries(b2.countries)) };
+ok(plain({ ...C.parseState(JSON.stringify(verbose)), checked: true }) === plain(b2), "JSON with countries written out in full parses");
+for (const cut of [sun2.slice(0, sun2.length - 2), sun2.slice(0, sun2.length - 5), sun2.slice(0, 900), sun2.slice(0, 900) + sun2.slice(-5)]) { threw = false; try { C.parseState(cut); } catch { threw = true; } ok(threw, "cut-off SUN2 is caught (" + cut.length + " of " + sun2.length + ")"); }
+threw = false; try { C.parseState(sun2.replace(/.(?=.{20}\.)/, (ch) => (ch === "A" ? "B" : "A"))); } catch { threw = true; } ok(threw, "edited SUN2 is caught");
+ok(C.hasState(sun2) && C.hasState(tc) && C.hasState(JSON.stringify(j)) && !C.hasState("hello"), "paste detection");
+console.log("     turn code length, 34 countries, P2 turn 1: SUN2 " + C.stateCode(g.stateCode(st)).length + " vs SUN1 " + C.stateCode(g.stateCode(st), {}, { format: "SUN1" }).length + "; with extras " + sun2.length + " vs " + sun1.length);
+
+// action codes as JSON
+ok(C.readActionsJson(C.actionsJson([code, dir])).length === 2 && C.readActionsJson("SUN1|X") === null, "action codes JSON");
+
+// dais game file
+const oldGame = { config: D.P2, events: [{ type: "advance", id: "a1" }], seq: 1, inbox: [] };
+const rg = C.readGameFile(JSON.stringify(oldGame)); ok(rg.config.period === D.P2.period && rg.events.length === 1 && rg.seq === 1 && !("app" in rg), "old dais game file loads");
+const ng = C.readGameFile(JSON.parse(JSON.stringify(C.gameFile(oldGame)))); ok(ng.seq === 1 && !("app" in ng) && !("savedAt" in ng) && C.gameFile(oldGame).app === "sun-dais-game", "new game file round trip");
+ok(C.readGameFile({ config: D.P2, events: [{ type: "advance", id: "a7" }] }).seq === 7, "game file with no seq gets one");
+for (const bad of ["nope", { events: [] }, { app: "sun-planner", config: {}, events: [] }, []]) { threw = false; try { C.readGameFile(bad); } catch { threw = true; } ok(threw, "not a game file is refused"); }
+
+// planner file
+const v2 = { period: "P3", country: "USA", mine: null, board: { period: "P3", turn: 2, phase: "TRADE", ghg: 4, countries: { USA: { hold: {}, lvl: {}, crisis: 0 } }, pasted: "2026-01-01" } };
+const p2 = C.readPlannerFile(JSON.stringify(v2)); ok(p2.period === "P3" && p2.country === "USA" && Array.isArray(p2.plan) && Array.isArray(p2.board.applied) && p2.board.turn === 2, "old sun-planner-v2 state migrates");
+const pf = C.plannerFile({ ...p2, plan: [{ id: "X" }] }); const p3 = C.readPlannerFile(JSON.stringify(pf));
+ok(pf.app === "sun-planner" && pf.v === 3 && p3.plan[0].id === "X" && !("app" in p3), "planner file round trip");
+threw = false; try { C.readPlannerFile(C.gameFile(oldGame)); } catch { threw = true; } ok(threw, "dais file refused by the Planner");
 ok(C.formUrl("https://forms.office.com/Pages/ResponsePage.aspx?id=AB&r1a2=CODE", "SUN1|X") === "https://forms.office.com/Pages/ResponsePage.aspx?id=AB&r1a2=SUN1%7CX", "pre-filled Form link");
 ok(C.formUrl("https://forms.office.com/x?id=AB&r1=%22CODE%22", "A B") === "https://forms.office.com/x?id=AB&r1=%22A%20B%22", "pre-filled link with quotes");
 console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);

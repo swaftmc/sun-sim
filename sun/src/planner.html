@@ -93,7 +93,7 @@
 </div>
 <div id="pasteArea" hidden class="card" style="margin-top:10px">
   <b>Paste the turn code here</b> <span class="hint">(click in the box, then press Ctrl+V)</span>
-  <textarea class="code" id="codeIn" rows="3" placeholder="SUN1|STATE|…"></textarea>
+  <textarea class="code" id="codeIn" rows="3" placeholder="SUN2:…"></textarea>
   <div id="codeErr"></div>
 </div></div>
 
@@ -179,7 +179,8 @@
     </div>
   </main>
 </div>
-<footer>Works offline. This page only sends what you choose to send: over the class live link when it's on, or through the class Form. Saved in this browser.</footer>
+<footer>Works offline. This page only sends what you choose to send: over the class live link when it's on, or through the class Form. Saved in this browser.
+  <span class="filerow"><button class="btn link" id="saveFile" type="button">Save my planner (JSON)</button> · <label class="btn link" style="cursor:pointer">Load planner file <input type="file" id="loadFile" accept=".json,application/json" hidden></label></span></footer>
 
 <div class="overlay" id="pickBox" hidden role="dialog" aria-label="Pick your country"><div class="box">
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Which country are you?</h2> <span class="seg" id="period"></span></div>

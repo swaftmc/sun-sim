@@ -952,12 +952,26 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
 // SUN codes: everything the Planner and the Dais pass to each other, in one place.
 //
 //   Planner -> Dais   action codes   SUN1|KIND|PERIOD|TURN|ISO3|ID|body|CHECK   (one or more, space-separated)
-//   Dais -> Planner   turn code      SUN1|STATE|PERIOD|TURN|PHASE|GHG|rows|END<n>|F=..|V=..|R=..|O=..|X=..|K=CHECK
+//   Dais -> Planner   turn code      SUN2:<base64url of JSON>.CHECK   (made now)
+//                                    SUN1|STATE|PERIOD|TURN|PHASE|GHG|rows|END<n>|F=..|V=..|R=..|O=..|X=..|K=CHECK   (older, still read)
 //
-// rows: ISO3:E,G,F,T,D,W,L:lvE,lvG,lvF,lvT,lvD:crisisUntil:population;...
+// SUN2 JSON ("sun-turn", v 2): { app, v, period, turn, phase, ghg, cols: { hold: "EGFTDWL", lvl: "EGFTD" },
+//   countries: { ISO3: [[hold...], [lvl...], crisisUntil, population] }, formLink?, room?, pins?, map?,
+//   resolutions?: [{ n, title }], applied?: [ids], open?: [ids], rejected?: [ids],
+//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] } }   (changed province owners, military units)
+// countries may also be written out in full ({ hold: { E, G, ... }, lvl: { E, ... }, crisis, pop }); both read the same.
+// base64url keeps it whole through Teams (no quotes to be curled), and CHECK (4 characters over the base64) catches
+// cut-off copies. The plain JSON object, pasted as it is, also loads (without the check).
+//
+// SUN1 rows: ISO3:E,G,F,T,D,W,L:lvE,lvG,lvF,lvT,lvD:crisisUntil:population;...
 // F = Microsoft Form pre-filled link (base64url), V = open resolutions (n~title64,...),
-// R = action IDs the dais applied this turn, O = trade offers still waiting for the partner, X = rejected action IDs.
-// Every field after END<n> is optional, so a plain engine turn code still loads.
+// R = action IDs the dais applied this turn, O = trade offers still waiting for the partner, X = rejected action IDs,
+// W = military map (base64url JSON, same as SUN2's mil). Every field after END<n> is optional, so a plain engine turn code still loads.
+//
+// Files: the dais's game file is JSON { app: "sun-dais-game", v: 2, savedAt, config, events, seq, inbox? } (older files
+// without app/v/savedAt still load: readGameFile). The Planner's file is { app: "sun-planner", v: 3, savedAt, ...state }
+// (readPlannerFile also takes the older "sun-planner-v2" shape). Action codes stay SUN1 pipe codes; the dais also
+// takes them as JSON { app: "sun-actions", codes: [...] } (readActionsJson).
 (function (root) {
   const E = root.SunEngine || (typeof require !== "undefined" ? require("./engine.js") : null);
   const ORDER = ["E", "G", "F", "T", "D", "W", "L"], ENG = ["E", "G", "F", "T", "D"];
@@ -980,8 +994,52 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     return [...t.matchAll(/SUN1\|(?:TRD|MNT|OFR|DIR|UPG)\|[^\s"]+/g)].map((m) => m[0]);
   }
 
+  // ----- action codes as JSON (optional) -----
+  const actionsJson = (codes) => JSON.stringify({ app: "sun-actions", v: 1, codes: [...codes] });
+  // The codes inside a pasted { "app": "sun-actions", "codes": [...] }, or null if the text isn't that.
+  function readActionsJson(text) {
+    const t = clean(text).replace(/[“”]/g, '"'), a = t.indexOf("{"), z = t.lastIndexOf("}");
+    if (a < 0 || z < a || !t.includes("sun-actions")) return null;
+    let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { return null; }
+    if (!o || o.app !== "sun-actions" || !Array.isArray(o.codes)) return null;
+    return o.codes.map(String).flatMap(findSlips);
+  }
+
   // ----- turn code (Dais -> Planner) -----
-  function stateCode(engineCode, extras = {}) {
+  const HOLD_COLS = ORDER.join(""), LVL_COLS = ENG.join("");
+  // An engine turn code (SUN1|STATE|..., no extras) as the parts the JSON needs.
+  function engineParts(engineCode) {
+    const p = clean(engineCode).replace(/\s+/g, "").split("|");
+    if (p[0] !== "SUN1" || p[1] !== "STATE" || p.length < 7) throw Error("Not an engine turn code.");
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries: readRows(p[6]) };
+  }
+  function readRows(rows) {
+    const countries = {};
+    for (const row of rows.split(";")) {
+      if (!row) continue;
+      const [c, h = "", l = "", cr, pop] = row.split(":");
+      const hv = h.split(",").map(Number), lv = l.split(",").map(Number);
+      if (hv.length !== 7 || lv.length !== 5 || [...hv, ...lv].some((x) => !Number.isFinite(x))) throw Error("The turn code is damaged near " + c + ". Copy it again.");
+      countries[c] = { hold: Object.fromEntries(ORDER.map((k, i) => [k, hv[i]])), lvl: Object.fromEntries(ENG.map((k, i) => [k, lv[i]])), crisis: Number(cr) || 0, pop: pop === undefined || pop === "" ? null : Number(pop) };
+    }
+    return countries;
+  }
+  // The turn as a JSON object (the SUN2 payload).
+  function turnJson(engineCode, extras = {}) {
+    const e = engineParts(engineCode);
+    const o = { app: "sun-turn", v: 2, period: e.period, turn: e.turn, phase: e.phase, ghg: e.ghg, cols: { hold: HOLD_COLS, lvl: LVL_COLS }, countries: {} };
+    for (const [c, x] of Object.entries(e.countries)) o.countries[c] = [ORDER.map((k) => x.hold[k]), ENG.map((k) => x.lvl[k]), x.crisis, x.pop];
+    if (extras.formLink) o.formLink = String(extras.formLink);
+    if (extras.room) o.room = String(extras.room).replace(/[^a-z0-9]/gi, "");
+    if (extras.pins) o.pins = true;
+    if (extras.map) o.map = extras.map;
+    if (extras.resolutions?.length) o.resolutions = extras.resolutions.map((r) => ({ n: r.n, title: r.title || "" }));
+    for (const k of ["applied", "open", "rejected"]) if (extras[k]?.length) o[k] = [...extras[k]];
+    if (extras.mil) o.mil = extras.mil;
+    return o;
+  }
+  // Older pipe format, still made on request (opts.format = "SUN1"), for Planners from before SUN2.
+  function stateCodeSun1(engineCode, extras = {}) {
     const parts = [engineCode];
     if (extras.formLink) parts.push("F=" + b64e(extras.formLink));
     if (extras.room) parts.push("L=" + extras.room.replace(/[^a-z0-9]/gi, ""));
@@ -991,13 +1049,65 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     if (extras.applied?.length) parts.push("R=" + extras.applied.join(","));
     if (extras.open?.length) parts.push("O=" + extras.open.join(","));
     if (extras.rejected?.length) parts.push("X=" + extras.rejected.join(","));
+    if (extras.mil) parts.push("W=" + b64e(JSON.stringify(extras.mil)));
     const body = parts.join("|");
     return body + "|K=" + E.check4(body);
   }
-  function parseState(text) {
+  function stateCode(engineCode, extras = {}, opts = {}) {
+    if (opts.format === "SUN1") return stateCodeSun1(engineCode, extras);
+    const body = b64e(JSON.stringify(turnJson(engineCode, extras)));
+    return "SUN2:" + body + "." + E.check4(body);
+  }
+  // Is there a turn code (any format) in this text? For paste handlers.
+  const hasState = (text) => /SUN1\|STATE\||SUN2:|sun-turn/.test(String(text || ""));
+
+  // A turn JSON object -> the object parseState returns.
+  function fromTurnJson(o, checked) {
+    if (!o || typeof o !== "object" || o.app !== "sun-turn") throw Error("That isn't a SUN turn code. Copy the whole code from Teams.");
+    if (Number(o.v) > 2) throw Error("This turn code is from a newer version of the dais. Open the newest Planner.");
+    const hc = String(o.cols?.hold || HOLD_COLS).split(""), lc = String(o.cols?.lvl || LVL_COLS).split("");
+    const countries = {};
+    for (const [c, x] of Object.entries(o.countries || {})) {
+      let hold, lvl, crisis, pop;
+      if (Array.isArray(x)) {
+        const [h = [], l = [], cr, pp] = x;
+        hold = Object.fromEntries(hc.map((k, i) => [k, Number(h[i])])); lvl = Object.fromEntries(lc.map((k, i) => [k, Number(l[i])])); crisis = cr; pop = pp;
+      } else if (x && typeof x === "object") {
+        hold = Object.fromEntries(ORDER.map((k) => [k, Number(x.hold?.[k])])); lvl = Object.fromEntries(ENG.map((k) => [k, Number(x.lvl?.[k])])); crisis = x.crisis; pop = x.pop;
+      }
+      hold = hold && Object.fromEntries(ORDER.map((k) => [k, hold[k]])); lvl = lvl && Object.fromEntries(ENG.map((k) => [k, lvl[k]]));
+      if (!hold || !lvl || [...Object.values(hold), ...Object.values(lvl)].some((v) => !Number.isFinite(v))) throw Error("The turn code is damaged near " + c + ". Copy it again.");
+      countries[c] = { hold, lvl, crisis: Number(crisis) || 0, pop: pop === undefined || pop === null || pop === "" ? null : Number(pop) };
+    }
+    if (!Object.keys(countries).length) throw Error("That turn code has no countries in it. Copy it again.");
+    const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
+    const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
+    const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null };
+  }
+  function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
+    t = t.slice(t.indexOf("SUN2:") + 5);
+    const m = t.match(/^([A-Za-z0-9_-]*)(?:\.([A-Za-z0-9]{0,4}))?/);
+    const body = m[1], ck = m[2];
+    if (!body || ck === undefined || ck.length < 4) throw Error("The turn code is cut off at the end. Copy all of it again.");
+    if (E.check4(body) !== ck.toUpperCase()) throw Error("The turn code was changed or cut off on the way. Copy all of it again.");
+    let o; try { o = JSON.parse(b64d(body)); } catch { throw Error("The turn code is damaged. Copy all of it again."); }
+    return fromTurnJson(o, true);
+  }
+  function parsePlainJson(text) {
+    const t = clean(text).replace(/[“”]/g, '"'), a = t.indexOf("{"), z = t.lastIndexOf("}");
+    if (a < 0 || z < a) throw Error("The turn code is cut off. Copy all of it again.");
+    let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { throw Error("The turn code is cut off or damaged. Copy all of it again."); }
+    return fromTurnJson(o, false);
+  }
+  function parseState(text) {
+    const raw = clean(text);
+    if (raw.replace(/\s+/g, "").includes("SUN2:")) return parseSun2(raw);
+    if (!raw.includes("SUN1|STATE|") && raw.includes("{") && /sun-turn/.test(raw)) return parsePlainJson(raw);
+    let t = raw.replace(/\s+/g, "");
     const start = t.indexOf("SUN1|STATE|");
-    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with SUN1|STATE|.");
+    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with SUN2: (or SUN1|STATE| for older codes).");
     t = t.slice(start);
     const stop = t.search(/[^A-Za-z0-9|,;:=~_\-]/); // first character that can't be part of a code
     if (stop > 0) t = t.slice(0, stop);
@@ -1010,14 +1120,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
       const body = t.slice(0, t.lastIndexOf("|K="));
       if (E.check4(body) !== extra.K.toUpperCase()) throw Error("The turn code was changed or cut off on the way. Copy all of it again.");
     }
-    const countries = {};
-    for (const row of p[6].split(";")) {
-      if (!row) continue;
-      const [c, h = "", l = "", cr, pop] = row.split(":");
-      const hv = h.split(",").map(Number), lv = l.split(",").map(Number);
-      if (hv.length !== 7 || lv.length !== 5 || [...hv, ...lv].some((x) => !Number.isFinite(x))) throw Error("The turn code is damaged near " + c + ". Copy it again.");
-      countries[c] = { hold: Object.fromEntries(ORDER.map((k, i) => [k, hv[i]])), lvl: Object.fromEntries(ENG.map((k, i) => [k, lv[i]])), crisis: Number(cr) || 0, pop: pop === undefined || pop === "" ? null : Number(pop) };
-    }
+    const countries = readRows(p[6]);
     const n = Object.keys(countries).length;
     if (!n) throw Error("That turn code has no countries in it. Copy it again.");
     const end = p.find((x) => /^END\d+$/.test(x));
@@ -1026,7 +1129,52 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const list = (k) => new Set((extra[k] || "").split(",").filter(Boolean));
     const resolutions = (extra.V || "").split(",").filter(Boolean).map((x) => { const [num, tt] = x.split("~"); let title = ""; try { title = b64d(tt || ""); } catch {} return { n: Number(num), title }; });
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map };
+    let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil };
+  }
+
+  // ----- saved files -----
+  // The dais's game file. Takes the object (or its text) from any version and gives back the game to keep:
+  // { config, events, seq, inbox?, ...other saved fields }, without the file's own app/v/savedAt labels.
+  function gameFile(game) { return { app: "sun-dais-game", v: 2, savedAt: new Date().toISOString(), ...game }; }
+  function readGameFile(obj) {
+    let g = obj;
+    if (typeof g === "string") { try { g = JSON.parse(g); } catch { throw Error("That file isn't a saved SUN game (it isn't JSON)."); } }
+    if (!g || typeof g !== "object" || Array.isArray(g)) throw Error("That file isn't a saved SUN game.");
+    if (g.app && g.app !== "sun-dais-game") throw Error(g.app === "sun-planner" ? "That's a Planner file, not a dais game file." : "That file isn't a saved SUN game.");
+    if (Number(g.v) > 2) throw Error("That game file is from a newer version of the dais. Open the newest dais.");
+    const { app, v, savedAt, ...game } = g;
+    if (!game.config || typeof game.config !== "object" || !Array.isArray(game.events)) throw Error("That file isn't a saved SUN game.");
+    const seqs = game.events.map((e) => Number(String(e?.id || "").replace(/^a/, ""))).filter(Number.isFinite);
+    game.seq = Number.isFinite(Number(game.seq)) && game.seq !== null && game.seq !== "" ? Number(game.seq) : 0;
+    game.seq = Math.max(game.seq, ...seqs, 0);
+    if (game.inbox !== undefined && !Array.isArray(game.inbox)) delete game.inbox;
+    return game;
+  }
+  // The Planner's own saved state: what goes in localStorage (Sets as arrays). File = this plus app/v/savedAt.
+  function plannerFile(state) { return { app: "sun-planner", v: 3, savedAt: new Date().toISOString(), ...state }; }
+  // Takes a Planner file, or saved state from any version ("sun-planner-v3" or the older "sun-planner-v2":
+  // { period, mine, board, country }), and gives back the v3 state with plain arrays (the Planner makes them Sets).
+  function readPlannerFile(obj) {
+    let s = obj;
+    if (typeof s === "string") { try { s = JSON.parse(s); } catch { throw Error("That file isn't a saved Planner (it isn't JSON)."); } }
+    if (!s || typeof s !== "object" || Array.isArray(s)) throw Error("That file isn't a saved Planner.");
+    if (s.app && s.app !== "sun-planner") throw Error(s.app === "sun-dais-game" ? "That's the dais's game file, not a Planner file." : "That file isn't a saved Planner.");
+    if (Number(s.v) > 3) throw Error("That Planner file is from a newer version. Open the newest Planner.");
+    const { app, v, savedAt, ...out } = s;
+    if (!s.app && !["period", "country", "board", "plan", "mine"].some((k) => k in out)) throw Error("That file isn't a saved Planner.");
+    out.period = typeof out.period === "string" && out.period ? out.period : "P2";
+    out.country = typeof out.country === "string" ? out.country : "";
+    out.plan = Array.isArray(out.plan) ? out.plan : [];
+    out.pins = out.pins && typeof out.pins === "object" ? out.pins : {};
+    out.mine = out.mine && typeof out.mine === "object" && out.mine.hold ? out.mine : null;
+    const b = out.board;
+    if (b && typeof b === "object" && b.countries) {
+      out.board = { ...b, period: b.period || out.period, resolutions: Array.isArray(b.resolutions) ? b.resolutions : [] };
+      for (const k of ["applied", "open", "rejected"]) out.board[k] = Array.isArray(b[k]) ? b[k] : b[k] instanceof Set ? [...b[k]] : [];
+      delete out.board.pasted; // v2 kept when the code was pasted here
+    } else out.board = null;
+    return out;
   }
 
   // ----- Microsoft Forms pre-filled link -----
@@ -1076,7 +1224,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     live() { return this.transports.find((t) => { try { return t.available(); } catch { return false; } }) || null; },
   };
 
-  const api = { clean, b64e, b64d, newId, makeSlip, findSlips, stateCode, parseState, formUrl, formLinkOk, formLinkHasCode, ISO2, flagEmoji, flagEl, canFlag, SunLink, ORDER };
+  const api = { clean, b64e, b64d, newId, makeSlip, findSlips, actionsJson, readActionsJson, stateCode, turnJson, hasState, parseState, gameFile, readGameFile, plannerFile, readPlannerFile, formUrl, formLinkOk, formLinkHasCode, ISO2, flagEmoji, flagEl, canFlag, SunLink, ORDER };
   if (typeof module !== "undefined") module.exports = api; else { root.SunCodes = api; root.SunLink = SunLink; }
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
@@ -2069,7 +2217,9 @@ document.addEventListener("paste", (e) => {
   if (editable(e.target)) return;
   const text = e.clipboardData?.getData("text") || "";
   if (!text.includes("SUN1|")) return;
-  e.preventDefault(); intake(XlsxLite.readCsv(text), "paste");
+  e.preventDefault();
+  const json = SunCodes.readActionsJson(text); // { "app": "sun-actions", "codes": [...] } pasted as it is
+  intake(json ? [[json.join(" ")]] : XlsxLite.readCsv(text), "paste");
 });
 $("manualAdd").onclick = () => { const t = $("manualIn").value; if (!t.trim()) return; intake(XlsxLite.readCsv(t), "typed"); $("manualIn").value = ""; };
 async function tryClipboard() {
@@ -2399,11 +2549,11 @@ $("adjApply").onclick = () => {
   try { commit({ type: "adjust", c: $("adjC").value, delta, reason: $("adjWhy").value.trim() }); for (const k of ALL) $("adj" + k).value = 0; $("adjWhy").value = ""; } catch (e) { alert(e.message); }
 };
 $("crisisBtn").onclick = () => { const r = prompt("Reason for putting " + cname($("adjC").value) + " in crisis:"); if (r) try { commit({ type: "crisis", c: $("adjC").value, reason: r }); } catch (e) { alert(e.message); } };
-$("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(game, null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
+$("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(SunCodes.gameFile(game), null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
 $("restore").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const g = JSON.parse(await f.text()); if (!g.config || !Array.isArray(g.events)) throw Error("That file isn't a saved SUN game.");
+    const g = SunCodes.readGameFile(await f.text()); // any version: older files have no app/v/savedAt
     const from = g.config.period || period;
     if (from !== period) {
       if (server) throw Error("That file is for " + from + ", but this site holds " + period + ". Load it on the " + from + " site.");

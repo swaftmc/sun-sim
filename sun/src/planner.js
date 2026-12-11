@@ -16,10 +16,15 @@ const KIND_NAME = { TRD: "Trade", UPG: "Upgrade", DIR: "Directive", OFR: "Offeri
 // ---------- saved state ----------
 const store = sunStore("localStorage");
 const KEY = "sun-planner-v3";
-let st; try { st = JSON.parse(store.getItem(KEY) || "{}"); } catch { st = {}; }
-st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null;
-function save() { const b = st.board; const out = { ...st, board: b && { ...b, applied: [...b.applied], open: [...b.open], rejected: [...b.rejected] } }; store.setItem(KEY, JSON.stringify(out)); }
-if (st.board) for (const k of ["applied", "open", "rejected"]) st.board[k] = new Set(st.board[k] || []);
+// Older Planners saved under "sun-planner-v2" ({ period, mine, board, country }): read that once if there's no v3 yet.
+let st; try { const raw = store.getItem(KEY) ?? store.getItem("sun-planner-v2"); st = raw ? C.readPlannerFile(raw) : {}; } catch { st = {}; }
+function settle() {
+  st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null;
+  if (st.board) for (const k of ["applied", "open", "rejected"]) st.board[k] = new Set(st.board[k] || []);
+}
+settle();
+const saved = () => { const b = st.board; return { ...st, board: b && { ...b, applied: [...b.applied], open: [...b.open], rejected: [...b.rejected] } }; };
+function save() { store.setItem(KEY, JSON.stringify(saved())); }
 
 const cfg = () => DEFAULTS[st.period];
 const roster = () => Object.keys(cfg().countries).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
@@ -112,12 +117,12 @@ function loadCode(text, opts = {}) {
 }
 document.addEventListener("paste", (e) => {
   const t = e.target; const text = e.clipboardData?.getData("text") || "";
-  if (!text.includes("SUN1|STATE|")) return; // ordinary pasting into the directive box etc.
+  if (!C.hasState(text)) return; // ordinary pasting into the directive box etc.
   e.preventDefault(); loadCode(text);
 });
-$("codeIn").addEventListener("input", () => { if ($("codeIn").value.includes("SUN1|STATE|")) loadCode($("codeIn").value); });
+$("codeIn").addEventListener("input", () => { if (C.hasState($("codeIn").value)) loadCode($("codeIn").value); });
 $("pasteBtn").onclick = async () => {
-  try { const t = await navigator.clipboard.readText(); if (t && t.includes("SUN1|STATE|")) { loadCode(t); return; } } catch {}
+  try { const t = await navigator.clipboard.readText(); if (t && C.hasState(t)) { loadCode(t); return; } } catch {}
   $("pasteArea").hidden = false; $("codeIn").focus();
 };
 
@@ -535,6 +540,21 @@ function renderSay() {
   box.hidden = !m?.text || st.sayHidden === m.at;
   if (!box.hidden) box.replaceChildren(el("div", {}, el("span", { textContent: "📣" }), el("span", { className: "grow", textContent: m.text }), el("button", { className: "btn small", type: "button", textContent: "OK", onclick: () => { st.sayHidden = m.at; save(); renderSay(); } })));
 }
+
+// ---------- planner file (JSON download / upload) ----------
+$("saveFile").onclick = () => {
+  const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(C.plannerFile(saved()), null, 1)], { type: "application/json" })), download: "sun-planner-" + st.period + "-" + (st.country || "none") + "-turn" + turn() + ".json" });
+  document.body.append(a); a.click(); a.remove();
+};
+$("loadFile").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const s = C.readPlannerFile(await f.text());
+    if (!confirm("Load " + f.name + "?\n\n" + (nameOf(s.country) || "No country") + ", " + s.period + (s.board ? ", turn " + s.board.turn : "") + ", " + s.plan.length + " planned action(s).\n\nThis replaces the plan on this page.")) return;
+    st = s; settle(); save(); renderAll(); if (st.room) liveStart();
+    toast("Planner file loaded ✓");
+  } catch (err) { toast(err.message, true); }
+};
 
 // guide
 (function () {
