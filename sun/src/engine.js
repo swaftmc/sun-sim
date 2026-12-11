@@ -30,47 +30,32 @@
     enforcePhases: true,
     demography: true,             // Dec 11 (parent): populations change each turn (demog.js); policies change them
     yearsPerTurn: 5,              // the rules: each turn stands for five years (also the AI judge text)
-    startTroops: false,           // Dec 11 (parent): new games open with an army base in each capital and infantry from population (the Dais turns this on for new games; old games keep false)
-    mil: {},                      // overrides of the MIL balance table below, e.g. { mobilizePerLevel: 4, merc: { turns: 2 } }
+    startTroops: false,           // Dec 11 (parent): new games open with infantry from population (the Dais turns this on for new games; old games keep false)
+    mil: {},                      // overrides of the MIL balance table below, e.g. { units: { tank: { move: 3 } } }
   };
 
-  // Map military balance (Dec 11, parent: bases, unit types, mercenaries). Every number the military rules use is
-  // here, and the dais can override any of them per game with settings.mil. GAP: all numbers are first guesses.
-  // A unit's strength n is Military tokens; regular units count against the country's Military holdings, mercs don't.
+  // Map military balance (Dec 11, parent: unit types). Every number the military rules use is here, and the dais can
+  // override any of them per game with settings.mil. GAP: all numbers are first guesses.
+  // A unit's strength n is Military tokens; units on the map count against the country's Military holdings.
+  // Dec 11, later (parent): no bases and no mercenaries. The dais deploys any unit type into a province the country
+  // holds (ships and submarines only into coastal ones), up to the country's Military not yet on the map.
   const MIL = {
-    units: { // base/lv: base kind and level needed to mobilize. weight: combat strength per token, only used to pre-fill
-      //        the dais's attack box (Note 117: the dais decides). move: land units, provinces per move through provinces
-      //        the country holds; aircraft, provinces (by land or one sea hop) from where they stand. range: ships and
-      //        subs, distance by sea per move in map units (the map is 1000 wide, so 150 is about 6,000 km).
-      //        cost: resources per strength paid when mobilized, on top of the Military tokens.
-      inf:  { label: "Infantry",   domain: "land", base: "army",  lv: 1, weight: 1,    move: 1,    cost: {} },
-      tank: { label: "Tanks",      domain: "land", base: "army",  lv: 2, weight: 1.5,  move: 2,    cost: { G: 1 } },
-      air:  { label: "Aircraft",   domain: "air",  base: "air",   lv: 1, weight: 1.5,  move: 3,    cost: { T: 1 } },
-      ship: { label: "Warships",   domain: "sea",  base: "naval", lv: 1, weight: 1.25, range: 150, cost: { G: 1 } },
-      sub:  { label: "Submarines", domain: "sea",  base: "naval", lv: 2, weight: 1.5,  range: 200, cost: { T: 1 } },
+    units: { // weight: combat strength per token, only used to pre-fill the dais's attack box (Note 117: the dais decides).
+      //        move: land units, provinces per move through provinces the country holds; aircraft, provinces (by land or
+      //        one sea hop) from where they stand. range: ships and subs, distance by sea per move in map units (the map
+      //        is 1000 wide, so 150 is about 6,000 km). cost: resources per strength paid when deployed, on top of the
+      //        Military tokens.
+      inf:  { label: "Infantry",   domain: "land", weight: 1,    move: 1,    cost: {} },
+      tank: { label: "Tanks",      domain: "land", weight: 1.5,  move: 2,    cost: { G: 1 } },
+      air:  { label: "Aircraft",   domain: "air",  weight: 1.5,  move: 3,    cost: { T: 1 } },
+      ship: { label: "Warships",   domain: "sea",  weight: 1.25, range: 150, cost: { G: 1 } },
+      sub:  { label: "Submarines", domain: "sea",  weight: 1.5,  range: 200, cost: { T: 1 } },
     },
-    bases: { // cost[i] = price of reaching level i+1 (build = level 1). Naval bases only in coastal provinces.
-      army:  { label: "Army base",  cost: [{ G: 2, E: 1 }, { G: 3, E: 2, T: 1 }, { G: 5, E: 3, T: 2 }] },
-      air:   { label: "Air base",   cost: [{ G: 2, E: 1, T: 2 }, { G: 3, E: 2, T: 3 }, { G: 5, E: 3, T: 4 }] },
-      naval: { label: "Naval base", cost: [{ G: 3, E: 1, T: 1 }, { G: 4, E: 2, T: 2 }, { G: 6, E: 3, T: 3 }], coastal: true },
-    },
-    maxBaseLevel: 3,
-    mobilizePerLevel: 3,  // a base mobilizes up to this × its level in strength per turn
     seaLink: 40,          // map units by sea: coastal provinces this close are one hop apart for aircraft
     start: { base: 2, perPop: 10, min: 2, battalion: 3 }, // starting infantry = clamp(round(base + P / perPop), min, Military), battalions of about 3
-    merc: { cost: { E: 1, G: 1 }, tankCost: { E: 1, G: 2 }, upkeep: { G: 1 }, upkeepPer: 2, turns: 3, perTurn: 4 },
-    // upkeep: paid at the start of each later turn for every upkeepPer strength (rounded up); unpaid mercs leave.
-    // turns: they serve the turn they're hired and the next turns-1 turns. perTurn: strength each outpost offers a turn.
-    outposts: [ // neutral mercenary outposts. Hire: hold the outpost's province or a neighbouring one. tank: also hires tanks
-      { id: "M1", prov: "LBY-4", name: "Fezzan" }, { id: "M2", prov: "NER-1", name: "Agadez" },
-      { id: "M3", prov: "SDN-4", name: "Darfur" }, { id: "M4", prov: "COD-8", name: "Kivu", tank: true },
-      { id: "M5", prov: "ETH-2", name: "Ogaden" }, { id: "M6", prov: "NGA-1", name: "Lake Chad" },
-      { id: "M7", prov: "SAU-6", name: "Empty Quarter", tank: true }, { id: "M8", prov: "PAK-1", name: "Balochistan", tank: true },
-      { id: "M9", prov: "KAZ-3", name: "Semirechye" }, { id: "M10", prov: "UKR-7", name: "Donbas", tank: true },
-      { id: "M11", prov: "MEX-1", name: "Sonora" }, { id: "M12", prov: "BRA-1", name: "Amazonas" },
-      { id: "M13", prov: "IDN-1", name: "Papua" }, { id: "M14", prov: "AGO-3", name: "Moxico" },
-    ],
   };
+  // Event types from the bases-and-mercenaries version (Dec 11). Old game files may hold them; replay skips them.
+  const REMOVED_EVENTS = { buildBase: "building a base", upgradeBase: "upgrading a base", mobilize: "mobilizing at a base", hireMerc: "hiring mercenaries" };
   const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
   const deepMerge = (a, b) => { if (!isObj(b)) return b === undefined ? a : b; const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = isObj(a?.[k]) ? deepMerge(a[k], v) : v; return o; };
 
@@ -151,7 +136,7 @@
     if (Dm) for (const c of codes) { const f = config.countries[c].facts || {}; dStart[c] = Dm.start(c, f); pTok0[c] = f.P?.units != null ? Math.floor(f.P.units) : null; wTok0[c] = Math.max(0, Math.floor(f.W?.units ?? f.W?.start ?? 0)); }
 
     function initial() {
-      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0, bases: [], baseSeq: 0, milOn: false, hired: {} };
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0, milOn: false };
       for (const c of codes) {
         const cc = config.countries[c];
         const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
@@ -170,7 +155,7 @@
     // committed to an open directive), and losses come off the battalions after every event.
     const provHome = (p) => String(p).split("-")[0];
     const ownerOf = (st, p) => st.provOwner[p] || provHome(p);
-    const unitsOf = (st, c) => st.units.filter((u) => u.c === c && !u.merc); // regular units: mercs don't count against Military
+    const unitsOf = (st, c) => st.units.filter((u) => u.c === c);
     const unitSum = (st, c) => unitsOf(st, c).reduce((t, u) => t + u.n, 0);
     function milCap(st, c) {
       let cap = st.countries[c].hold.D;
@@ -178,14 +163,14 @@
       return cap;
     }
     function relocate(st, u, prov, n) { // move n of battalion u; keeps its id when the whole battalion moves and none is there
-      const same = st.units.find((v) => v !== u && v.c === u.c && v.prov === prov && v.type === u.type && !v.merc === !u.merc && v.until === u.until);
+      const same = st.units.find((v) => v !== u && v.c === u.c && v.prov === prov && v.type === u.type);
       if (!same && n === u.n) { u.prov = prov; return u; }
-      u.n -= n; return placeUnit(st, u.c, prov, n, u.type, u.merc ? { merc: true, until: u.until } : null);
+      u.n -= n; return placeUnit(st, u.c, prov, n, u.type);
     }
-    function placeUnit(st, c, prov, n, type, merc) { // merc: { merc: true, until } for hired battalions
-      const same = st.units.find((u) => u.c === c && u.prov === prov && u.type === (type || "inf") && !u.merc === !merc && u.until === merc?.until);
+    function placeUnit(st, c, prov, n, type) {
+      const same = st.units.find((u) => u.c === c && u.prov === prov && u.type === (type || "inf"));
       if (same) { same.n += n; return same; }
-      const u = { id: "u" + (++st.unitSeq), c, prov, n, type: type || "inf", ...(merc || {}) }; st.units.push(u); return u;
+      const u = { id: "u" + (++st.unitSeq), c, prov, n, type: type || "inf" }; st.units.push(u); return u;
     }
     function cutUnits(list, n) { // take n strength off these battalions, largest first
       let left = n;
@@ -197,19 +182,18 @@
       st.units = st.units.filter((u) => u.n > 0);
     }
 
-    // ---- bases, unit types and mercenaries (Dec 11, parent). Numbers: MIL above, overridden by settings.mil. ----
+    // ---- unit types (Dec 11, parent). Numbers: MIL above, overridden by settings.mil. ----
     const R = deepMerge(MIL, S.mil || {});
     let GEO = null;
     function geo() { // province and city data (provinces-data.js, cities-data.js, mil-geo-data.js); config.geo can stand in
       if (GEO) return GEO;
-      const g = config.geo || (typeof globalThis !== "undefined" ? globalThis : root), P = g.SUN_PROVINCES?.provinces || [], C = g.SUN_CITIES?.cities || [], coast = g.SUN_MIL_GEO?.coast || null, seaD = g.SUN_MIL_GEO?.sea || null, cityCoast = g.SUN_MIL_GEO?.cityCoast || null;
+      const g = config.geo || (typeof globalThis !== "undefined" ? globalThis : root), P = g.SUN_PROVINCES?.provinces || [], C = g.SUN_CITIES?.cities || [], coast = g.SUN_MIL_GEO?.coast || null, seaD = g.SUN_MIL_GEO?.sea || null;
       const prov = {}; for (const p of P) prov[p.id] = p;
       const city = {}; for (const t of C) city[t.n] = t;
-      GEO = { P, C, prov, city, coast, seaD, cityCoast };
+      GEO = { P, C, prov, city, coast, seaD };
       return GEO;
     }
     const coastal = (id) => { const G = geo(); return G.coast ? !!G.coast[id] : true; }; // without the data, anywhere goes
-    const coastCity = (t) => { const G = geo(); return G.cityCoast ? G.cityCoast.includes(t.n) : coastal(t.prov); };
     const seaDist = (a, b) => { const G = geo(); if (a === b) return 0; if (!G.seaD) return 0; return G.seaD[a]?.[b] ?? Infinity; };
     const seaNbrs = (id) => { const d = geo().seaD?.[id] || {}; return Object.keys(d).filter((k) => d[k] <= R.seaLink); };
     // Fewest hops from a to b (or Infinity past max). via(id) says whether a province can be passed through.
@@ -230,17 +214,12 @@
       sea: (st, u, to) => coastal(to) && seaDist(u.prov, to) <= (R.units[u.type]?.range ?? 150),
     };
     const domainOf = (type) => R.units[type]?.domain || "land";
-    const baseOwner = (st, b) => ownerOf(st, b.prov); // a base changes hands with its province
-    const findBase = (st, city, kind) => st.bases.find((b) => b.city === city && b.kind === kind);
-    const costText = (o) => amountsText(o);
     const times = (o, k) => { const r = {}; for (const [a, v] of Object.entries(o || {})) r[a] = v * k; return r; };
-    function addBase(st, t, kind, lv) { const b = { id: "b" + (++st.baseSeq), city: t.n, prov: t.prov, kind, lv }; st.bases.push(b); return b; }
-    // Starting troops: an army base in the capital and infantry from population, capital first, then nearest provinces.
+    // Starting troops: infantry from population, capital first, then nearest provinces.
     function placeStart(st) {
       const G = geo();
       for (const c of codes) {
         const cap = G.C.find((t) => t.c === c && t.cap);
-        if (cap && ownerOf(st, cap.prov) === c && !findBase(st, cap.n, "army")) addBase(st, cap, "army", 1);
         const x = st.countries[c], want = Math.min(x.hold.D, Math.max(R.start.min, Math.round(R.start.base + popOf(c, x) / R.start.perPop)));
         let free = want - unitSum(st, c); if (free < 1) continue;
         const capP = cap ? G.prov[cap.prov] : null;
@@ -251,16 +230,6 @@
       }
       st.milOn = true;
     }
-    function mercTurn(st) { // at the start of a turn: mercs whose time is up leave; the rest are paid or leave
-      for (const u of st.units.filter((v) => v.merc)) {
-        if (st.turn > u.until) { st.notes.push(cname(u.c) + "'s " + u.n + " mercenaries in " + u.prov + " finished their contract and left."); u.n = 0; continue; }
-        const due = times(R.merc.upkeep, Math.ceil(u.n / R.merc.upkeepPer)), h = st.countries[u.c].hold;
-        if (Object.entries(due).every(([k, v]) => h[k] >= v)) { for (const [k, v] of Object.entries(due)) h[k] -= v; }
-        else { st.notes.push(cname(u.c) + " couldn't pay its mercenaries in " + u.prov + " (" + costText(due) + "), so they left."); u.n = 0; }
-      }
-      st.units = st.units.filter((v) => v.n > 0);
-    }
-    const baseOwnerOk = (st, t, c) => ownerOf(st, t.prov) === c;
     const ruleErr = (cond, msg) => { if (!cond) { const e = Error(msg + " (The dais can overrule this.)"); e.rule = true; throw e; } };
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
     function spend(st, c, amounts, why) {
@@ -364,7 +333,6 @@
         // News and income (Tillotson, Dec 10): production happens as the turn starts.
         if (!(st.turn === 1 && S.skipTurn1Production)) produce(st);
         if (Dm && newYear) demogPay(st);
-        if (st.units.some((u) => u.merc)) mercTurn(st);
         if (S.ghgRemoveAt === "PROD") addGhg(st, -S.ghgRemovedPerTurn);
         return;
       }
@@ -548,11 +516,9 @@
           if (ev.toProv || (ev.units && ev.units.length)) { // map side of the attack
             if (ev.toProv) need(ownerOf(st, ev.toProv) === ev.defender, cname(ev.defender) + " doesn't hold " + ev.toProv + ".");
             const att = st.units.filter((u) => (ev.units || []).includes(u.id) && u.c === ev.attacker);
-            // Hired mercenaries take losses first, and their losses don't come off Military holdings (they aren't Military).
-            const mA = cutUnits(att.filter((u) => u.merc), ev.attackerLoss); cutUnits(att.filter((u) => !u.merc), ev.attackerLoss - mA); A.hold.D += mA;
+            cutUnits(att, ev.attackerLoss);
             const there = st.units.filter((u) => u.c === ev.defender && u.prov === ev.toProv);
-            const mD = cutUnits(there.filter((u) => u.merc), ev.defenderLoss); D.hold.D += mD;
-            const cut = mD + cutUnits(there.filter((u) => !u.merc), ev.defenderLoss - mD); cutUnits(unitsOf(st, ev.defender).filter((u) => u.prov !== ev.toProv), ev.defenderLoss - cut);
+            const cut = cutUnits(there, ev.defenderLoss); cutUnits(unitsOf(st, ev.defender).filter((u) => u.prov !== ev.toProv), ev.defenderLoss - cut);
             // Only ground troops take a province: an air or sea attack that wins clears the defenders but doesn't hold it.
             const ground = !att.length || att.some((u) => u.n > 0 && domainOf(u.type) === "land");
             if (ev.attackerWins && ev.toProv) {
@@ -560,8 +526,7 @@
               if (ground) {
                 if (ev.attacker === provHome(ev.toProv)) delete st.provOwner[ev.toProv]; else st.provOwner[ev.toProv] = ev.attacker;
                 for (const u of att) if (u.n > 0 && domainOf(u.type) === "land") relocate(st, u, ev.toProv, u.n);
-                const bs = st.bases.filter((b) => b.prov === ev.toProv);
-                st.notes.push(cname(ev.attacker) + " took " + ev.toProv + " from " + cname(ev.defender) + (bs.length ? ", with its " + bs.map((b) => R.bases[b.kind].label.toLowerCase() + " in " + b.city).join(", ") : "") + ".");
+                st.notes.push(cname(ev.attacker) + " took " + ev.toProv + " from " + cname(ev.defender) + ".");
               } else st.notes.push(cname(ev.attacker) + " struck " + ev.toProv + " from the air or sea and cleared it, but only ground troops can take it.");
             }
             st.units = st.units.filter((u) => u.n > 0);
@@ -574,57 +539,21 @@
           break;
         }
 
-        case "deploy": { // dais: put Military on the map as a battalion
+        case "deploy": { // dais: put Military on the map as a battalion of any unit type (Dec 11, parent: no bases needed)
+          const type = ev.unitType || "inf", T = R.units[type]; need(T, "Unknown unit type " + type + ".");
           need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of Military.");
           need(ownerOf(st, ev.prov) === ev.c, cname(ev.c) + " doesn't hold " + ev.prov + ".");
-          need(unitSum(st, ev.c) + ev.n <= milCap(st, ev.c), cname(ev.c) + " has only " + (milCap(st, ev.c) - unitSum(st, ev.c)) + " Military not on the map yet.");
-          if (st.milOn && !ev.override) ruleErr(false, "Troops are mobilized at a base now: click a base on the map.");
-          if (ev.unitType) need(R.units[ev.unitType], "Unknown unit type " + ev.unitType + ".");
-          placeUnit(st, ev.c, ev.prov, ev.n, ev.unitType); break;
-        }
-        case "startTroops": { // dais: an older game gets the starting bases and troops (new games get them at the start)
-          need(!st.milOn, "Starting troops were already placed.");
-          placeStart(st); st.notes.push("Starting troops placed: an army base in every capital and infantry from each country's population."); break;
-        }
-        case "buildBase": case "upgradeBase": { // Dec 11 (parent): army, air and naval bases in cities, levels 1 to 3
-          phaseIs(st, "SPEND", ev);
-          const t = geo().city[ev.city], B = R.bases[ev.kind]; need(t, "Unknown city " + ev.city + "."); need(B, "Unknown base kind " + ev.kind + ".");
-          need(baseOwnerOk(st, t, ev.c), cname(ev.c) + " doesn't hold " + t.n + " (" + t.prov + ").");
-          if (B.coastal && !ev.override) ruleErr(coastCity(t), t.n + " isn't on the coast, so it can't have a naval base.");
-          const b = findBase(st, t.n, ev.kind), to = b ? b.lv + 1 : 1;
-          if (ev.type === "buildBase") need(!b, t.n + " already has a " + B.label.toLowerCase() + " (level " + (b && b.lv) + "). Upgrade it instead.");
-          else need(b, t.n + " has no " + B.label.toLowerCase() + " to upgrade.");
-          need(to <= R.maxBaseLevel, B.label + " in " + t.n + " is already at the top level (" + R.maxBaseLevel + ").");
-          const cost = B.cost[to - 1] || B.cost[B.cost.length - 1];
-          spend(st, ev.c, cost, B.label.toLowerCase() + " level " + to);
-          if (b) b.lv = to; else addBase(st, t, ev.kind, 1);
-          break;
-        }
-        case "mobilize": { // Dec 11 (parent): new units come from a base of the right kind and level, in its province
-          const T = R.units[ev.unitType]; need(T, "Unknown unit type " + ev.unitType + ".");
-          need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of Military.");
-          const b = findBase(st, ev.city, T.base); need(b, (ev.city || "That city") + " has no " + R.bases[T.base].label.toLowerCase() + ".");
-          need(baseOwner(st, b) === ev.c, cname(ev.c) + " doesn't hold the " + R.bases[T.base].label.toLowerCase() + " in " + b.city + ".");
-          need(b.lv >= T.lv, T.label + " need a level " + T.lv + " " + R.bases[T.base].label.toLowerCase() + ". The one in " + b.city + " is level " + b.lv + ".");
-          const used = b.mob && b.mob.turn === st.turn ? b.mob.n : 0, lim = R.mobilizePerLevel * b.lv;
-          if (!ev.override) ruleErr(used + ev.n <= lim, "The level " + b.lv + " base in " + b.city + " mobilizes up to " + lim + " a turn" + (used ? " and already mobilized " + used : "") + ".");
+          if (T.domain === "sea" && !ev.override) ruleErr(coastal(ev.prov), T.label + " deploy only in coastal provinces, and " + ev.prov + " is inland.");
           need(unitSum(st, ev.c) + ev.n <= milCap(st, ev.c), cname(ev.c) + " has only " + (milCap(st, ev.c) - unitSum(st, ev.c)) + " Military not on the map yet.");
           spend(st, ev.c, times(T.cost, ev.n), T.label.toLowerCase());
-          b.mob = { turn: st.turn, n: used + ev.n };
-          placeUnit(st, ev.c, b.prov, ev.n, ev.unitType); break;
+          placeUnit(st, ev.c, ev.prov, ev.n, type); break;
         }
-        case "hireMerc": { // Dec 11 (parent): mercenaries from a neutral outpost, paid in resources, not Military
-          phaseIs(st, "SPEND", ev);
-          const o = R.outposts.find((x) => x.id === ev.outpost); need(o, "Unknown outpost " + ev.outpost + ".");
-          const type = ev.unitType || "inf"; need(type === "inf" || (type === "tank" && o.tank), o.name + " hires " + (o.tank ? "infantry or tanks" : "infantry only") + ".");
-          need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of mercenaries.");
-          need(ownerOf(st, o.prov) === ev.c || landN(o.prov).some((q) => ownerOf(st, q) === ev.c), cname(ev.c) + " must hold " + o.prov + " or a province next to it to hire at " + o.name + ".");
-          const k = st.turn + ":" + o.id, used = st.hired[k] || 0;
-          if (!ev.override) ruleErr(used + ev.n <= R.merc.perTurn, o.name + " has " + (R.merc.perTurn - used) + " mercenaries for hire this turn.");
-          spend(st, ev.c, times(type === "tank" ? R.merc.tankCost : R.merc.cost, ev.n), "mercenaries");
-          st.hired[k] = used + ev.n;
-          placeUnit(st, ev.c, o.prov, ev.n, type, { merc: true, until: st.turn + R.merc.turns - 1 }); break;
+        case "startTroops": { // dais: an older game gets the starting troops (new games get them at the start)
+          need(!st.milOn, "Starting troops were already placed.");
+          placeStart(st); st.notes.push("Starting troops placed: infantry from each country's population."); break;
         }
+        case "buildBase": case "upgradeBase": case "mobilize": case "hireMerc": // removed (Dec 11, parent): old files still open
+          st.notes.push("Skipped an old action (" + REMOVED_EVENTS[ev.type] + "): bases and mercenaries are no longer in the game."); break;
         case "move": { // dais: move a battalion (or part of it) to another province the country holds
           const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone.");
           const own = ownerOf(st, ev.to), dom = domainOf(u.type);
@@ -762,16 +691,14 @@
     // Demography for the turn code: only countries that differ from the start (none in turn 1), packed small.
     const demogOf = (st) => { if (!st.demog) return null; const o = {}; for (const c of codes) { const a = Dm.pack(st.demog[c]), s = Dm.pack(dStart[c]); if (a.join() !== s.join()) o[c] = a; } return Object.keys(o).length ? o : null; };
     const demogStart = (c) => dStart[c];
-    // compact map military for the turn code: u "USA-3:4,RUS-1:2@USA~tank,LBY-4:3@SDN*4" (~type, *last turn of a merc
-    // contract), b ["Paris:army2", "Marseille:naval1"] (city:kind level). Older readers ignore b and the suffixes.
-    const milOf = (st) => { const m = { o: { ...st.provOwner }, u: st.units.map((u) => u.prov + ":" + u.n + (u.c !== provHome(u.prov) ? "@" + u.c : "") + (u.type !== "inf" ? "~" + u.type : "") + (u.merc ? "*" + u.until : "")).join(",") }; if (st.bases?.length) m.b = st.bases.map((b) => b.city + ":" + b.kind + b.lv); return m; };
+    // compact map military for the turn code: u "USA-3:4,RUS-1:2@USA~tank" (~type). Older readers ignore the suffix.
+    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => u.prov + ":" + u.n + (u.c !== provHome(u.prov) ? "@" + u.c : "") + (u.type !== "inf" ? "~" + u.type : "")).join(",") });
     // For the dais: what the military rules allow (no state change).
-    const mil = { rules: R, coastal, coastCity, seaDist, seaNbrs, city: (n) => geo().city[n], canReach: (st, u, to) => (reach[domainOf(u.type)] || reach.land)(st, u, to), baseOwner, findBase, outpostOpen: (st, o, c) => ownerOf(st, o.prov) === c || landN(o.prov).some((q) => ownerOf(st, q) === c),
-      baseCost: (kind, lv) => R.bases[kind].cost[lv - 1], mobilized: (st, b) => (b.mob && b.mob.turn === st.turn ? b.mob.n : 0), hiredAt: (st, o) => st.hired?.[st.turn + ":" + o.id] || 0, free: (st, c) => milCap(st, c) - unitSum(st, c) };
+    const mil = { rules: R, coastal, seaDist, seaNbrs, city: (n) => geo().city[n], canReach: (st, u, to) => (reach[domainOf(u.type)] || reach.land)(st, u, to), free: (st, c) => milCap(st, c) - unitSum(st, c) };
     return { settings: S, codes, stateCode, milOf, demogOf, demogStart, pTok0: (c) => pTok0[c], ownerOf, cname, initial, apply, replay, check, mil };
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
-  const api = { MIL, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
+  const api = { MIL, REMOVED_EVENTS, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
   if (typeof module !== "undefined") module.exports = api; else root.SunEngine = api;
 })(this);
