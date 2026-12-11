@@ -165,7 +165,16 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 .sunmap .prov.target path:first-child { stroke:#ff3b3b; stroke-width:1.8; stroke-dasharray:none; stroke-opacity:1; fill:#ff3b3b33; }
 .sunmap .provlbls { pointer-events:none; }
 .sunmap .provown { font-size:6px; fill:#3b0a0a; font-weight:800; }
-.sunmap .capstar { font-size:7px; fill:#7a5a00; text-anchor:middle; }
+.sunmap .land.off { stroke-width:.5; stroke-linejoin:round; pointer-events:none; }
+.sunmap .cities { pointer-events:none; }
+.sunmap .labels > .lbl { transform-box:fill-box; transform-origin:center; transform:scale(var(--lk, 1)); }
+.sunmap.near .labels > .lbl { opacity:.55; } /* zoomed in, the cities' names come first */
+.sunmap .city .blk { fill:#4a4038; stroke:#efe6d2; stroke-width:.32; }
+.sunmap .city .urb { fill:#5b4d3f; stroke:#f3ead6; stroke-width:.45; fill-opacity:.85; }
+.sunmap .city .star { fill:#ffd23f; stroke:#4a3600; stroke-width:.35; stroke-linejoin:round; }
+.sunmap .city .cname { font:700 4.6px "Segoe UI", system-ui, sans-serif; fill:#fff; text-anchor:middle; paint-order:stroke; stroke:#1d1a14; stroke-width:1.3px; stroke-linejoin:round; display:none; }
+.sunmap .city.cap .cname { font-size:6.2px; font-weight:800; fill:#ffe680; }
+.sunmap:not(.far) .city.cap .cname, .sunmap.near .city .cname { display:inline; }
 .sunmap .unit rect { fill:#1d2a3a; stroke:#fff; stroke-width:.7; }
 .sunmap .unit text { font-size:6.4px; fill:#fff; font-weight:700; text-anchor:middle; font-family:system-ui,sans-serif; pointer-events:none; }
 .sunmap .unit.mine rect { fill:#8a5b00; stroke:#ffd23f; }
