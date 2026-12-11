@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUN Dais</title>
+<style>
+:root { --ink:#112d40; --muted:#4c6671; --line:#c3d0cd; --bg:#f6f8f7; --ok:#1f7a4d; --bad:#b3261e; --warn:#8a6100; --accent:#bfe878; }
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+header { background:var(--ink); color:#fff; padding:8px 16px; display:flex; gap:18px; align-items:center; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+header h1 { font-size:16px; margin:0; letter-spacing:.05em; }
+.big { font-size:20px; font-weight:700; }
+.meter { width:180px; height:12px; background:#ffffff33; border-radius:6px; overflow:hidden; display:inline-block; vertical-align:middle; }
+.meter > i { display:block; height:100%; background:var(--accent); }
+.meter.hot > i { background:#ff8a65; }
+header button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:6px 14px; background:var(--accent); color:var(--ink); cursor:pointer; }
+nav.tabs { display:flex; gap:4px; padding:8px 16px 0; flex-wrap:wrap; }
+nav.tabs button { font:inherit; border:1px solid var(--line); border-bottom:0; background:#e9eeec; border-radius:8px 8px 0 0; padding:6px 14px; cursor:pointer; }
+nav.tabs button[aria-selected=true] { background:#fff; font-weight:600; }
+.pane { background:#fff; border-top:1px solid var(--line); padding:14px 16px; min-height:70vh; }
+.pane[hidden] { display:none; }
+.grid2 { display:grid; grid-template-columns: minmax(320px, 440px) 1fr; gap:18px; }
+@media (max-width:900px) { .grid2 { grid-template-columns:1fr; } }
+.box { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+h2 { font-size:15px; margin:0 0 8px; }
+.hint { color:var(--muted); font-size:13px; }
+input, select, textarea { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:6px; }
+input[type=number] { width:5.2em; }
+textarea { width:100%; }
+button { font:inherit; cursor:pointer; }
+button.go, label.go { font-weight:600; background:var(--ink); color:#fff; border:0; border-radius:8px; padding:7px 16px; }
+button.go:disabled { opacity:.35; cursor:not-allowed; }
+button.light { background:#fff; border:1px solid var(--line); border-radius:8px; padding:5px 12px; }
+button.danger { background:#fff; border:1px solid var(--bad); color:var(--bad); border-radius:8px; padding:5px 12px; }
+.chips span { display:inline-block; background:var(--accent); border-radius:999px; padding:2px 10px; margin:2px 4px 2px 0; font-weight:600; }
+.verdict { padding:10px 12px; border-radius:8px; margin:8px 0; font-weight:600; }
+.verdict.ok { background:#e8f5ec; color:var(--ok); }
+.verdict.bad { background:#fbe9e7; color:var(--bad); }
+.verdict.info { background:#eef3f2; color:var(--ink); font-weight:normal; }
+table { border-collapse:collapse; width:100%; }
+th, td { padding:4px 6px; border-bottom:1px solid #e3e9e7; text-align:right; white-space:nowrap; }
+th { font-size:12px; color:var(--muted); font-weight:600; position:sticky; top:0; background:#fff; }
+td.l, th.l { text-align:left; }
+tr.crisis td { background:#fff3f0; }
+.tag { display:inline-block; font-size:11px; font-weight:700; padding:0 6px; border-radius:999px; }
+.tag.c { background:#ffd8cf; color:var(--bad); }
+.tag.p { background:#e8f5ec; color:var(--ok); }
+.tag.u { background:#fff1c7; color:var(--warn); }
+.proj table { font-size:20px; }
+.notes li { margin:2px 0; }
+.lost { background:var(--bad); color:#fff; padding:10px 16px; font-weight:700; text-align:center; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background:var(--bg); padding:8px; border-radius:6px; }
+.rc { display:inline-block; padding:0 6px; border-radius:3px; color:#111; }
+.r-E { background:#a4c2f4; } .r-G { background:#dd7e6b; } .r-F { background:#f4cccc; } .r-T { background:#ffff00; } .r-D { background:#b4a7d6; } .r-W { background:#c27ba0; } .r-L { background:#b6d7a8; }
+.gap { color:var(--warn); font-size:12px; }
+.pick { display:inline-block; position:relative; }
+.pick > button { min-width:12em; text-align:left; }
+.pickgrid { position:absolute; z-index:20; left:0; top:100%; background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px; display:grid; grid-template-columns:repeat(3, minmax(130px, 1fr)); gap:4px; width:440px; max-height:60vh; overflow:auto; box-shadow:0 6px 24px #0003; }
+.pickgrid[hidden] { display:none; }
+.pickgrid button { text-align:left; background:#fff; border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+.pickgrid button.on { background:var(--accent); font-weight:600; }
+.seg button { background:#fff; border:1px solid var(--line); padding:5px 14px; }
+.seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
+.seg button.on { background:var(--ink); color:#fff; }
+#sync { font-size:12px; padding:2px 8px; border-radius:999px; background:#ffffff22; }
+#sync.bad { background:#ff8a65; color:#111; } #sync.warn { background:#ffe082; color:#111; }
+#loginBox { position:fixed; inset:0; background:#112d40ee; display:flex; align-items:center; justify-content:center; z-index:50; }
+#loginBox[hidden] { display:none; }
+#loginBox form { background:#fff; padding:20px 24px; border-radius:12px; width:320px; }
+
+#guideBtn { font:inherit; font-size:13px; font-weight:600; background:#fff; color:#112d40; border:0; border-radius:999px; padding:4px 12px; cursor:pointer; }
+#guide { position:fixed; inset:0; background:#0009; display:flex; align-items:flex-start; justify-content:center; z-index:100; overflow:auto; padding:30px 12px; }
+#guide[hidden] { display:none; }
+#guide .gbox { background:#fff; color:#112d40; border-radius:14px; max-width:720px; width:100%; padding:20px 26px; box-shadow:0 10px 40px #0005; }
+#guide h2 { margin:0 0 4px; font-size:20px; } #guide h3 { margin:16px 0 6px; font-size:16px; }
+#guide ol { padding-left:22px; margin:6px 0; } #guide li { margin:6px 0; line-height:1.45; }
+#guide .gnote { background:#f6f8f7; border-radius:8px; padding:8px 12px; margin:10px 0; font-size:14px; }
+#guide .gclose { font:inherit; font-weight:700; background:#112d40; color:#fff; border:0; border-radius:8px; padding:8px 18px; cursor:pointer; margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="guideBtn" type="button" title="Game director guide">? Director guide</button>
+  <h1>SUN · DAIS</h1>
+  <span><span class="hint" style="color:#cfe">Class</span> <span class="big" id="hPeriod">–</span></span>
+  <span><span class="hint" style="color:#cfe">Turn</span> <span class="big" id="hTurn">–</span></span>
+  <span><span class="hint" style="color:#cfe">Phase</span> <span class="big" id="hPhase">–</span></span>
+  <span title="Greenhouse gas running total"><span class="hint" style="color:#cfe">Greenhouse gas</span> <span class="big" id="hGhg">0</span> / <span id="hGhgMax">750</span> <span class="meter" id="ghgMeter"><i></i></span></span>
+  <span id="sync" hidden></span>
+  <span style="flex:1"></span>
+  <button id="codeBtn" style="background:#fff">Copy turn code for Teams</button>
+  <button id="back" style="background:#fff" title="Undo the last phase change, and anything done since">◂ Back one phase</button>
+  <button id="next">Next phase ▸</button>
+</header>
+<div id="lostBanner" class="lost" hidden></div>
+<nav class="tabs" id="tabs"></nav>
+
+<section class="pane" id="p-scan">
+  <div class="grid2">
+    <div>
+      <div class="box">
+        <h2>Paste Form responses</h2>
+        <p class="hint">During Trading, open the SUN Trade Form's responses in Excel; during Spending, the SUN Spending Form's. Select everything (Ctrl+A), copy, and paste it here. Each row's Player app code (SUN1|…) is applied in the order it was sent. Rows already applied are skipped, so you can paste the whole sheet every phase. For a directive, the rest of the row is kept as its text.</p>
+        <textarea id="formPaste" rows="5" placeholder="Paste the Form's rows here"></textarea>
+        <div class="row"><button class="go" id="formApply" disabled>Apply new rows</button> <span class="hint" id="formCount"></span></div>
+        <div id="formResult"></div>
+      </div>
+      <div class="box" id="offersBox" hidden>
+        <h2>Trade offers waiting for a match</h2>
+        <div id="offers"></div>
+      </div>
+    </div>
+    <div id="scanDetail"></div>
+  </div>
+</section>
+
+<section class="pane proj" id="p-board" hidden>
+  <div class="row"><label><input type="checkbox" id="bigBoard" checked> Projector size</label> <span class="hint">After News and income (and whenever numbers change), press <b>Copy turn code for Teams</b> and paste it into the class Teams channel. Players paste it into their Player app.</span></div>
+  <textarea id="codeBox" rows="3" readonly style="font:12px ui-monospace,monospace"></textarea>
+  <div id="board"></div>
+</section>
+
+<section class="pane" id="p-status" hidden>
+  <h2>This turn, country by country</h2>
+  <div id="status"></div>
+</section>
+
+<section class="pane" id="p-dir" hidden>
+  <div class="grid2">
+    <div>
+      <div class="box"><h2>Directives</h2><p class="hint">Directives come in with everything else: paste the Form responses on the Enter Turns tab. They appear below for ruling.</p></div>
+      <div class="box" id="atkBox">
+        <h2>Military attack</h2>
+        <div class="verdict info" id="atkDirNote" hidden></div>
+        <div class="row"><label>Attacker <span class="pick" id="atkA"></span></label> <label>Defender <span class="pick" id="atkD"></span></label></div>
+        <div class="row"><label>Attacking tokens <input type="number" id="atkN" min="0" value="0"></label> <label><input type="checkbox" id="atkHome" checked> Homeland</label></div>
+        <div class="row"><label>Attacking tokens per defending token knocked out <input type="number" id="atkRatio" min="1" step="0.5" value="1.5"></label> <span class="hint">1.5 is Note 84's ⅔ rule. Raise it to make attacks harder.</span></div>
+        <div id="oppBox">
+          <div class="row"><span class="hint">Any other country may choose to send Military to help the attacker or the defender, on a homeland or not (Tillotson, Dec 10). Record what each one sends and what it loses.</span></div>
+          <div class="row"><span class="pick" id="oppC"></span> <span class="seg" id="oppSide"><button type="button" data-s="A">helps attacker</button><button type="button" data-s="D" class="on">helps defender</button></span> <label>sends <input type="number" id="oppP" min="0" value="0"></label> <label>loses <input type="number" id="oppN" min="0" value="0"></label> <button class="light" id="oppAdd" type="button">Add</button></div>
+          <div class="chips" id="oppList"></div>
+        </div>
+        <div class="hint" id="atkHint"></div>
+        <div class="row"><label>Attacker loses <input type="number" id="atkLA" min="0"></label> <label>Defender loses <input type="number" id="atkLD" min="0"></label> <label><input type="checkbox" id="atkWin"> Attacker wins</label></div>
+        <button class="go" id="atkApply">Record attack</button>
+        <p class="hint">An attack uses the attacker's one directive for the turn (Note A7). If the attack came in as a special directive from the Form, press <b>Record as attack ▸</b> on that directive instead of Succeeds or Fails: the fight then uses the Military it committed, survivors go back to the attacker, and the result becomes the directive's ruling.</p>
+        <p class="hint">Pre-filled from the rule of thumb: one defending token knocked out per 1.5 attacking tokens (⅔, Note 84), rounded down, up to the whole military (Note 113). The attack wins only if the whole defending military is wiped out (Note 114). If it wins, attacking tokens beyond those needed are left over, and an attacker with tokens left over occupies the country, which keeps it in crisis until you press "has left" on Turn status (Tillotson, Dec 9). If it doesn't win, all attacking tokens are knocked out (Note 110). The dais and the AI bot can change any number (Note 117).</p>
+      </div>
+    </div>
+    <div>
+      <h2>Directives this game</h2>
+      <div id="dirList"></div>
+    </div>
+  </div>
+</section>
+
+<section class="pane" id="p-res" hidden>
+  <div class="grid2">
+    <div class="box">
+      <h2>New SUN resolution</h2>
+      <div class="row"><label>Number <input type="number" id="resN" min="1" value="1"></label> <label>Title <input id="resT" size="28"></label></div>
+      <button class="go" id="resAdd">Open resolution</button>
+      <p class="hint">Players pledge offerings with an Offering slip. Pledges are collected only if the resolution passes.</p>
+    </div>
+    <div id="resList"></div>
+  </div>
+</section>
+
+<section class="pane" id="p-log" hidden>
+  <h2>Action log</h2>
+  <p class="hint">Undo removes an action and replays everything after it. If a later action no longer works, it's flagged in red.</p>
+  <div id="log"></div>
+</section>
+
+<section class="pane" id="p-setup" hidden>
+  <div class="grid2">
+    <div>
+      <div class="box">
+        <h2>Save and load the game</h2>
+        <div class="row"><span class="hint">Class</span> <span class="seg" id="periodSel"><button type="button" data-p="P2">P2</button><button type="button" data-p="P3">P3</button></span></div>
+        <p class="hint" id="storeHint">Each class is saved in this browser as you go. At the end of every class, press <b>Save game file</b>: it downloads a .json file named with the class and turn.</p>
+        <div class="row"><button class="go" id="backup">Save game file (download)</button> <label class="go" style="border-radius:8px;padding:6px 14px;cursor:pointer;display:inline-block">Load saved game… <input type="file" id="restore" accept=".json,application/json" hidden></label></div>
+        <p class="hint"><b>To continue a saved game:</b> press <b>Load saved game…</b>, find the .json file you saved (usually in Downloads), and open it. The app switches to that file's class and asks before replacing the game shown now.</p>
+      </div>
+      <div class="box">
+        <h2>Starting numbers</h2>
+        <p class="hint">Load the JSON exported from the country weighting app (country-weighting.html). Its Start numbers become opening holdings, and its levels become opening engine levels. Only allowed before turn 1.</p>
+        <label class="light" style="border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer;display:inline-block">Load weighting JSON <input type="file" id="loadCfg" accept=".json" hidden></label>
+        <div id="cfgInfo" class="hint"></div>
+      </div>
+      <div class="box">
+        <h2>Student school emails</h2>
+        <p class="hint">Stops students sending codes for another country (Tillotson, Dec 10). Turn on "Only people in my organization can respond" and "Record name" in both Forms (Trade and Spending). Then paste one line per country here: the country, its ISO code or the student's name, and their school email, for example <code>United States, aden@school.org</code>. Form rows sent from a different login are held back and flagged.</p>
+        <textarea id="emailIn" rows="5" placeholder="United States, student@school.org"></textarea>
+        <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span></div>
+        <div id="emailList"></div>
+      </div>
+      <div class="box">
+        <h2>Correction</h2>
+        <div class="row"><label>Country <span class="pick" id="adjC"></span></label></div>
+        <div class="row" id="adjFields"></div>
+        <div class="row"><label>Reason <input id="adjWhy" size="30"></label> <button class="go" id="adjApply">Apply correction</button></div>
+        <div class="row"><button class="danger" id="crisisBtn">Put this country in crisis</button></div>
+      </div>
+      <div class="box" id="serverBox" hidden>
+        <h2>Online desk</h2>
+        <p class="hint">This class's game is stored online, so several laptops can run the dais at once. Every change is checked against the rules on the server too.</p>
+        <div class="row"><a class="light" href="delegation-cards.pdf" target="_blank" style="border:1px solid var(--line);border-radius:8px;padding:5px 12px;color:inherit;text-decoration:none">Print delegation cards</a> <button class="light" id="logCsv">Download action log</button> <button class="light" id="logout">Log out</button></div>
+        <h2 style="margin-top:10px">Desk password</h2>
+        <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
+        <div class="hint" id="pwNote"></div>
+      </div>
+      <div class="box">
+        <button class="danger" id="resetGame">Start this class over</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>Settings for gaps in the rules</h2>
+      <p class="hint">Each of these covers something the rules don't settle yet. Change them only before turn 1, to match what Tillotson decides.</p>
+      <div id="settings"></div>
+    </div>
+  </div>
+</section>
+
+<div id="guide" hidden role="dialog" aria-label="Game director guide"><div class="gbox">
+<h2>Game director guide</h2>
+<p>Every player action comes in through two Microsoft Forms: the <b>SUN Trade Form</b> (trades) and the <b>SUN Spending Form</b> (upgrades, special directives, SUN resolutions). You paste the Form's responses into this app once per phase, and it checks each one against the rules. You never type in numbers by hand.</p>
+<h3>Before the first turn</h3>
+<ol>
+<li><b>Setup:</b> load the starting numbers from the weighting app (Load weighting JSON) and look over the settings. Items marked GAP are open questions in the rules.</li>
+<li>Make the SUN Trade Form and the SUN Spending Form (see the Forms build sheet) and post both links in Teams. Students download the Player app.</li>
+</ol>
+<h3>Every turn (press Next phase ▸ to move on)</h3>
+<ol>
+<li><b>News and income:</b> read the news for this five-year period. Income (production) happens by itself when the turn starts. Press <b>Copy turn code for Teams</b> and paste it in the class channel. Put the <b>Stats</b> tab on the projector if you like. Players just listen and load the code.</li>
+<li><b>Trading:</b> give a cutoff time. Then, in the <b>SUN Trade Form</b>'s Excel sheet, select everything (Ctrl+A), copy, and paste it into <b>Enter Turns → Paste Form responses</b>. Press <b>Apply new rows</b>. Read out any ✗ rows so those players can fix them. Paste again after late fixes (rows already applied are skipped). Trade offers with no match expire when you move on.</li>
+<li><b>Maintenance</b> happens by itself when you move from Trading to Spending. Check <b>Turn status</b> and its <b>Crisis log</b>, then copy the turn code for Teams again.</li>
+<li><b>Spending:</b> players spend on upgrades or a special directive. Paste the <b>SUN Spending Form</b> responses (upgrades, directives and offerings) the same way and apply them. On <b>Directives & military</b>, press <b>Copy for AI judge</b> for each directive, decide, and press <b>Succeeds</b> or <b>Fails</b>. Enter any greenhouse gas change, such as for carbon capture. If a special directive is an attack, press <b>Record as attack ▸</b> on it instead, and settle the fight in the Military attack box (other countries may send Military to either side). On <b>Resolutions</b>, open each resolution, then record the vote and any veto.</li>
+<li>Pressing Next phase at the end of Spending ends the turn.</li>
+</ol>
+<h3>Good to know</h3>
+<div class="gnote">
+• Stay neutral. In any attack, other countries may choose to send Military to help the attacker or the defender. You give them the option, not a push.<br>
+• Clicked <b>Next phase</b> by mistake? Press <b>◂ Back one phase</b>. It undoes the move and what it did by itself (income, maintenance), plus anything recorded since, after you confirm.<br>
+• Mistakes: <b>Log → Undo</b> replays everything after it. <b>Setup → Correction</b> changes holdings, with a logged reason.<br>
+• End of every class: <b>Setup → Save game file</b>. Next class, if this laptop or browser has lost the game, use <b>Setup → Load saved game…</b> and pick that file.<br>
+</div>
+<button class="gclose" type="button">Got it</button> <span class="hint">Open this again any time with the <b>?</b> button in the top left corner.</span>
+</div></div>
+<div id="loginBox" hidden><form id="loginForm" autocomplete="off"><h2>SUN dais · desk password</h2><p class="hint">Enter the desk password for this class.</p><input type="password" id="loginPw" style="width:100%"><p class="hint" id="loginNote"></p><button class="go" type="submit">Open the dais</button></form></div>
+
+<script>
+// Storage that survives sandboxed pages (SharePoint Embed, Teams tabs): if the browser blocks
+// localStorage/sessionStorage, keep everything in memory instead of crashing.
+function sunStore(kind) {
+  try { const s = window[kind]; const t = "__sun_test__"; s.setItem(t, "1"); s.removeItem(t); return s; }
+  catch (e) {
+    console.warn("[SUN] " + kind + " is blocked here (" + e.message + "). Using memory only: reloading the page clears it.");
+    const m = new Map();
+    return { blocked: true, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+  }
+}
+const safeLocal = sunStore("localStorage"), safeSession = sunStore("sessionStorage");
+function noSaveBanner(text) {
+  if (!safeLocal.blocked) return;
+  const b = document.createElement("div");
+  b.setAttribute("role", "status");
+  b.style.cssText = "background:#fff4ce;color:#5c4400;border-bottom:1px solid #e0c060;padding:8px 14px;font:14px system-ui,sans-serif";
+  b.textContent = text;
+  document.body.prepend(b);
+}
+</script>
+<script>// SUN dais engine. Pure, event-sourced: state = replay(config, events). Every rule lives here.
+// Rule citations refer to sun-rules-draft.md (Draft 3). Open gaps are settings, never hard-coded guesses.
+(function (root) {
+  const TRADABLE = ["E", "G", "F", "T", "D"];
+  const ALL = ["E", "G", "F", "T", "D", "W", "L"];
+  const ENGINES = { E: ["L", "T"], G: ["T", "W"], F: ["L", "E"], T: ["E", "W"], D: ["T", "W"] }; // rules §2
+  const LABEL = { E: "Energy", G: "Manufactured goods", F: "Food", T: "Technology", D: "Military", W: "Manpower", L: "Land use" };
+  const PHASES = ["NEWS", "TRADE", "MAINT", "SPEND"]; // Tillotson, Dec 10: news and income, trading, spending (maintenance is skipped as a stage when automatic)
+  const PHASE_LABEL = { NEWS: "News and income", TRADE: "Trading", MAINT: "Maintenance", SPEND: "Spending (upgrades, directives, resolutions)", SETUP: "Setup", OVER: "Game over" };
+  const SLIP_PHASE = { TRD: "TRADE", MNT: "MAINT", OFR: "SPEND", DIR: "SPEND", UPG: "SPEND" };
+  const VETO = ["USA", "GBR", "FRA", "RUS", "CHN"]; // Note 103
+
+  // Settings that cover gaps in the rules. Defaults are flagged in the UI; Tillotson decides.
+  const DEFAULT_SETTINGS = {
+    turns: 9,                     // Note 97
+    crisisCycles: 2,              // Tillotson, Dec 10: a country pulls out of crisis on its own after 2 cycles
+    maxLevel: 20,                 // Note 27
+    maxLevelsPerTurn: 2,          // Notes 106–107
+    ghgLimit: 750,                // Note A7 (was 125, Note 89)
+    ghgRemovedPerTurn: 10,        // Notes 90–91
+    ghgStart: 0,                  // GAP: starting total not stated
+    ghgFloorZero: true,           // Tillotson, Dec 9: "The total cannot go below 0."
+    ghgRemoveAt: "MAINT",         // Tillotson, Dec 9: gas is added and removed in the Maintenance phase
+    skipTurn1Production: false,   // Tillotson, Dec 9: "we are essentially going to start with a production round"
+    startEmpty: false,            // Tillotson, Dec 10: countries open with the weighting app's starting numbers
+    crisisHalvesWL: false,        // Tillotson, Dec 9: Manpower and Land use fill all the way each turn, crisis or not
+    maintRequireEach: true,       // Note 73 "each needs to cover some" read as at least 1 of each; GAP: minimum not stated
+    landRule: true,               // Tillotson, Dec 9: allowed, but spending all Land use 2 turns in a row causes a crisis
+    autoMaint: true,              // Note A8: the dais draws maintenance itself, Food then goods, alternating
+    enforcePhases: true,
+  };
+
+  // Note A8: draw Food, goods, Food, goods… one unit at a time until the cost is paid. When one runs out, the rest
+  // comes from the other. Returns null if the country can't pay (GAP: whether a partial payment is still taken).
+  // Tillotson, Dec 9: draw Food, goods, Food, goods… "If either consumer goods or food runs out prematurely, you are
+  // cooked and you go into crisis mode." Tokens already drawn are still taken. Returns { pay, ok }.
+  function maintDraw(owed, F, G) {
+    const pay = { F: 0, G: 0 };
+    for (let i = 0; i < owed; i++) {
+      const k = i % 2 === 0 ? "F" : "G";
+      if (pay[k] >= (k === "F" ? F : G)) return { pay, ok: false };
+      pay[k]++;
+    }
+    return { pay, ok: true };
+  }
+  const median = (lv) => { const v = Object.keys(ENGINES).map((k) => lv[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const half = (n) => Math.floor(n / 2); // Note 119: round down
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const amountsText = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => v + " " + LABEL[k]).join(", ") || "nothing";
+
+  function parseAmounts(s) {
+    const o = {};
+    if (!s) return o;
+    for (const part of s.split(",")) {
+      const m = /^([EGFTDWL])(\d{1,6})$/.exec(part.trim());
+      if (!m) throw Error("Bad amount '" + part + "' on the slip.");
+      o[m[1]] = (o[m[1]] || 0) + Number(m[2]);
+    }
+    return o;
+  }
+
+  // SUN1|KIND|PERIOD|TURN|ISO3|ID|k=v;k=v
+  function parseSlip(raw) {
+    const text = String(raw).trim();
+    const p = text.split("|");
+    if (p[0] !== "SUN1" || p.length !== 7) return null;
+    const [, kind, period, turn, c, id, body] = p;
+    if (!SLIP_PHASE[kind]) throw Error("Unknown slip type " + kind + ".");
+    const f = {};
+    for (const kv of body.split(";")) { const i = kv.indexOf("="); if (i > 0) f[kv.slice(0, i)] = kv.slice(i + 1); }
+    const slip = { kind, period, turn: Number(turn), c, id, raw: text };
+    if (kind === "TRD") Object.assign(slip, { to: f.to, give: parseAmounts(f.give), get: parseAmounts(f.get) });
+    if (kind === "MNT") Object.assign(slip, { pay: parseAmounts(f.pay) });
+    if (kind === "OFR") Object.assign(slip, { res: Number(f.res), give: parseAmounts(f.give) });
+    if (kind === "DIR") { // say = the student's description (Tillotson, Dec 10), URL-encoded with + for spaces
+      let say = ""; try { say = decodeURIComponent((f.say || "").replace(/\+/g, " ")); } catch { say = (f.say || "").replace(/\+/g, " "); }
+      Object.assign(slip, { with: (f.with || "").split(",").filter(Boolean), give: parseAmounts(f.give), say });
+    }
+    if (kind === "UPG") Object.assign(slip, { eng: f.eng, from: Number(f.from), to: Number(f.to), pay: parseAmounts(f.pay) });
+    return slip;
+  }
+
+  function create(config) {
+    const S = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
+    const codes = Object.keys(config.countries);
+    const cname = (c) => config.countries[c]?.name || c;
+
+    function initial() {
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
+      for (const c of codes) {
+        const cc = config.countries[c];
+        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units || 0));
+        const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
+        st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
+      }
+      return st;
+    }
+
+    const need = (cond, msg) => { if (!cond) throw Error(msg); };
+    const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
+    function spend(st, c, amounts, why) {
+      const h = country(st, c).hold;
+      for (const [k, n] of Object.entries(amounts)) {
+        need(Number.isSafeInteger(n) && n >= 0, "Amounts must be whole numbers.");
+        need(h[k] >= n, cname(c) + " holds only " + h[k] + " " + LABEL[k] + (why ? " (" + why + ")" : "") + ".");
+      }
+      for (const [k, n] of Object.entries(amounts)) h[k] -= n;
+    }
+    const give = (st, c, amounts) => { const h = country(st, c).hold; for (const [k, n] of Object.entries(amounts)) h[k] += n; };
+    function phaseIs(st, ph, ev) { if (S.enforcePhases && !ev.override) need(st.phase === ph, "This can only happen in the " + PHASE_LABEL[ph] + " phase. It's now " + PHASE_LABEL[st.phase] + "."); }
+    function checkSlip(st, slip, ev) {
+      need(!st.usedSlips[slip.id], "This slip (" + slip.id + ") was already used.");
+      if (config.period) need(slip.period === config.period, "This slip is for " + slip.period + ", not " + config.period + ".");
+      need(slip.turn === st.turn, "This slip is for turn " + slip.turn + ". It's turn " + st.turn + ".");
+      if (ev.cards) need(ev.cards[0] === slip.c, "The slip belongs to " + cname(slip.c) + ", but the card scanned was " + cname(ev.cards[0]) + ".");
+      phaseIs(st, SLIP_PHASE[slip.kind], ev);
+    }
+
+    // Crisis (Tillotson, Dec 10): a country pulls out on its own after 2 cycles. It loses half its tokens once, when
+    // the crisis begins; it stays in crisis for the rest of that turn and the next 2 turns (halved production in both);
+    // it is out at the start of the turn after that. A new cause while in crisis doesn't extend it. Causes are kept
+    // only as labels for the log. Example: enters in 2026 → in crisis 2031 and 2036 → out in 2041.
+    const CAUSE = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
+    function enterCrisis(st, c, why, cause = "dais") {
+      const x = country(st, c);
+      const running = x.crisis > 0;
+      x.causes[cause] = true;
+      if (!running) {
+        x.crisis = 1; x.crisisFrom = st.turn; x.crisisUntil = st.turn + S.crisisCycles;
+        for (const k of ALL) if (S.crisisHalvesWL || (k !== "W" && k !== "L")) x.hold[k] = half(x.hold[k]); // Notes 65, 67; once
+      }
+      x.crisisLog.push({ turn: st.turn, why, cause, continued: running || undefined });
+      st.notes.push(cname(c) + (running ? " is already in crisis (it ends after turn " + x.crisisUntil + "): " : " is in crisis until the end of turn " + x.crisisUntil + ": ") + why + ".");
+    }
+    function endCause(st, c, cause) { delete country(st, c).causes[cause]; } // a label only; the crisis runs its 2 cycles
+    function endCrisis(st, c, why) {
+      const x = country(st, c); if (!x.crisis) return;
+      x.crisis = 0; x.causes = {}; x.crisisUntil = null;
+      x.crisisLog.push({ turn: st.turn, ended: true, why: "out of crisis: " + why }); st.notes.push(cname(c) + " is out of crisis (" + why + ").");
+    }
+
+    function produce(st) {
+      for (const c of codes) {
+        const x = st.countries[c];
+        const halved = x.crisis > 0;
+        for (const k of Object.keys(ENGINES)) x.hold[k] += halved ? half(x.levels[k]) : x.levels[k];
+        // Note 47: Land use and Manpower come back each turn.
+        for (const k of ["W", "L"]) x.hold[k] = halved && S.crisisHalvesWL ? half(x.refill[k]) : x.refill[k];
+      }
+    }
+
+    function endTurnChecks(st) {
+      if (!S.landRule) return;
+      for (const c of codes) {
+        const x = st.countries[c];
+        const all = x.hold.L === 0 && x.refill.L > 0;
+        x.landAllSpent.push(all);
+        const n = x.landAllSpent.length;
+        if (all && n >= 2 && x.landAllSpent[n - 2]) enterCrisis(st, c, "spent all its Land use two turns in a row (environmental disaster)", "land"); // Notes 54–55, Tillotson Dec 9
+        else if (!all) endCause(st, c, "land");
+      }
+    }
+
+    function addGhg(st, n) {
+      st.ghg += n;
+      if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0;
+      if (st.ghg >= S.ghgLimit && !st.lost) { st.lost = true; st.notes.push("Greenhouse gas reached " + st.ghg + ". Everyone loses (Notes 89, 95, A7)."); }
+    }
+
+    function advance(st) {
+      need(st.phase !== "OVER", "The game is over.");
+      if (st.phase === "SETUP" || st.phase === "SPEND") {
+        if (st.phase === "SPEND") endTurnChecks(st);
+        if (st.turn >= S.turns) { st.phase = "OVER"; return; }
+        st.turn += 1; st.phase = "NEWS";
+        for (const c of codes) { const x = st.countries[c]; if (x.crisis && st.turn > x.crisisUntil) endCrisis(st, c, "pulled out on its own after " + S.crisisCycles + " turns"); }
+        for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+        // News and income (Tillotson, Dec 10): production happens as the turn starts.
+        if (!(st.turn === 1 && S.skipTurn1Production)) produce(st);
+        if (S.ghgRemoveAt === "PROD") addGhg(st, -S.ghgRemovedPerTurn);
+        return;
+      }
+      const i = PHASES.indexOf(st.phase);
+      st.phase = PHASES[i + 1];
+      if (st.phase === "MAINT") { for (const o of Object.values(st.offers)) st.notes.push("Trade offer from " + cname(o.c) + " to " + cname(o.to) + " expired with no matching slip."); st.offers = {}; }
+      // Notes 70–71; Tillotson, Dec 9: maintenance is based on overall population, Manpower on ages 18–65.
+      // Uses the config's population units (facts.P) when the starting numbers have them, else Manpower.
+      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * popOf(c, x); }
+      if (st.phase === "MAINT" && S.autoMaint) { // Note A8; Tillotson, Dec 9
+        let used = 0;
+        for (const c of codes) {
+          const x = st.countries[c]; if (!x.owed) { endCause(st, c, "maint"); continue; }
+          const had = x.hold.F + " Food and " + x.hold.G + " Manufactured goods";
+          const { pay, ok } = maintDraw(x.owed, x.hold.F, x.hold.G);
+          x.hold.F -= pay.F; x.hold.G -= pay.G; used += pay.F + pay.G; // drawn tokens are taken either way
+          if (ok) { x.paid = pay; endCause(st, c, "maint"); }
+          else { x.drawn = pay; x.maintFailed = true; enterCrisis(st, c, "could not pay maintenance (owed " + x.owed + ", held " + had + "; " + (pay.F + pay.G) + " drawn before running out)", "maint"); }
+        }
+        // Emissions equal the Food and goods consumed (Notes 92–93); the carbon cycle removes 10 in the same phase.
+        addGhg(st, used - (S.ghgRemoveAt === "MAINT" ? S.ghgRemovedPerTurn : 0));
+        st.phase = "SPEND"; // automatic maintenance happens between Trading and Spending, with no stage of its own
+      } else if (st.phase === "MAINT" && S.ghgRemoveAt === "MAINT") addGhg(st, -S.ghgRemovedPerTurn);
+      if (st.phase === "SPEND" && !S.autoMaint) { // leaving maintenance: anyone who hasn't paid is in crisis (Note 74)
+        for (const c of codes) { const x = st.countries[c]; if (x.owed > 0 && !x.paid && !x.maintFailed) enterCrisis(st, c, "did not pay maintenance (owed " + x.owed + ")", "maint"); }
+      }
+      if (st.phase === "SPEND" && S.ghgRemoveAt === "UPGRADE") addGhg(st, -S.ghgRemovedPerTurn);
+    }
+
+    function apply(st, ev) {
+      switch (ev.type) {
+        case "advance": advance(st); break;
+
+        case "trade": { // A6: a trade goes through automatically when two players propose the identical trade
+          const s = ev.slip;
+          if (s) checkSlip(st, s, ev); else phaseIs(st, "TRADE", ev);
+          const a = s ? s.c : ev.a, b = s ? s.to : ev.b, ga = s ? s.give : ev.give, gb = s ? s.get : ev.get;
+          need(a !== b, "Choose two different countries."); country(st, a); country(st, b);
+          for (const k of [...Object.keys(ga), ...Object.keys(gb)]) need(TRADABLE.includes(k), LABEL[k] + " can't be traded.");
+          need(Object.values(ga).some(Boolean) || Object.values(gb).some(Boolean), "The trade is empty.");
+          if (!s) { spend(st, a, ga); spend(st, b, gb); give(st, b, ga); give(st, a, gb); break; } // dais-typed trade
+          const same = (x, y) => { const ks = new Set([...Object.keys(x), ...Object.keys(y)]); for (const k of ks) if ((x[k] || 0) !== (y[k] || 0)) return false; return true; };
+          const match = Object.values(st.offers).find((o) => o.c === b && o.to === a && same(o.give, gb) && same(o.get, ga));
+          if (match) {
+            spend(st, a, ga, "trade"); spend(st, b, gb, "trade by " + cname(b)); give(st, b, ga); give(st, a, gb);
+            delete st.offers[match.id];
+            st.usedSlips[s.id] = ev.id;
+            st.lastTrade = { done: true, a, b, ga, gb, with: match.id };
+          } else {
+            const h = country(st, a).hold;
+            for (const [k, v] of Object.entries(ga)) need(h[k] >= v, cname(a) + " holds only " + h[k] + " " + LABEL[k] + ".");
+            st.offers[s.id] = { id: s.id, c: a, to: b, give: ga, get: gb, event: ev.id };
+            st.usedSlips[s.id] = ev.id;
+            st.lastTrade = { done: false, a, b };
+          }
+          break;
+        }
+        case "cancelOffer": { const o = st.offers[ev.offer]; need(o, "That offer isn't open."); delete st.offers[ev.offer]; break; }
+
+        case "maint": { // Notes 70–75
+          const s = ev.slip; const c = s ? s.c : ev.c; const pay = s ? s.pay : ev.pay;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "MAINT", ev);
+          const x = country(st, c);
+          need(!S.autoMaint, "Maintenance is automatic this game (Note A8). The dais already drew it.");
+          need(!x.paid, cname(c) + " already paid maintenance this turn.");
+          for (const k of Object.keys(pay)) need(k === "F" || k === "G", "Maintenance is paid in Food and Manufactured goods.");
+          const f = pay.F || 0, g = pay.G || 0;
+          need(f + g === x.owed, cname(c) + " owes " + x.owed + " but the payment is " + (f + g) + ".");
+          if (S.maintRequireEach && x.owed >= 2) need(f >= 1 && g >= 1, "Food and Manufactured goods each need to cover some (Note 73).");
+          spend(st, c, pay, "maintenance");
+          x.paid = { F: f, G: g }; endCause(st, c, "maint");
+          addGhg(st, f + g); // Notes 92–93: emissions equal consumption
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+
+        case "upgrade": { // Notes 26, 46, 106–107
+          const s = ev.slip; const c = s ? s.c : ev.c;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const eng = s ? s.eng : ev.eng, to = s ? s.to : ev.to, pay = s ? s.pay : ev.pay;
+          const x = country(st, c); need(ENGINES[eng], "Unknown engine.");
+          const from = x.levels[eng];
+          if (s) need(s.from === from, cname(c) + "'s " + LABEL[eng] + " engine is at level " + from + ", not " + s.from + ". The slip was made from old numbers.");
+          need(to > from && to <= S.maxLevel, "Target level must be above " + from + " and at most " + S.maxLevel + ".");
+          need(x.raised + (to - from) <= S.maxLevelsPerTurn, "That's " + (x.raised + to - from) + " levels this turn for " + cname(c) + " (already raised " + x.raised + "). The limit is " + S.maxLevelsPerTurn + " across all engines.");
+          let cost = 0; for (let l = from + 1; l <= to; l++) cost += l * l;
+          const [a, b] = ENGINES[eng];
+          for (const k of Object.keys(pay)) need(k === a || k === b, LABEL[eng] + " upgrades are paid in " + LABEL[a] + " and " + LABEL[b] + ".");
+          need((pay[a] || 0) >= 1 && (pay[b] || 0) >= 1, "Pay at least 1 " + LABEL[a] + " and 1 " + LABEL[b] + " (Note 46).");
+          need((pay[a] || 0) + (pay[b] || 0) === cost, "The cost is " + cost + ", but the payment is " + ((pay[a] || 0) + (pay[b] || 0)) + ".");
+          spend(st, c, pay, "upgrade");
+          x.levels[eng] = to; x.raised += to - from;
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+
+        case "directive": { // Notes 31–41, 121–123. Resources are held until the dais rules.
+          const s = ev.slip; const c = s ? s.c : ev.c;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const mine = st.directives[country(st, c).directive];
+          if (mine && mine.partners.includes(c) && !mine.commit[c] && !mine.ruling) { // a partner's own slip joins the joint directive
+            const commit = s ? s.give : ev.give;
+            spend(st, c, commit, "directive"); mine.commit[c] = commit;
+            const t = ev.text || s?.say; if (t) mine.text += "\n[" + cname(c) + "] " + t;
+            if (s) st.usedSlips[s.id] = ev.id;
+            break;
+          }
+          const partners = (s ? s.with : ev.with || []).filter((p) => p !== c);
+          const all = [c, ...partners];
+          for (const p of all) need(!country(st, p).directive, cname(p) + " has already used its directive this turn (Note 41).");
+          const commit = s ? s.give : ev.give;
+          spend(st, c, commit, "directive");
+          const id = ev.id;
+          st.directives[id] = { id, turn: st.turn, c, partners, commit: { [c]: commit }, text: ev.text || s?.say || "", military: !!ev.military, ruling: null };
+          for (const p of all) country(st, p).directive = id;
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+        case "directiveJoin": { // a partner's own commitment to a joint directive
+          const d = st.directives[ev.directive]; need(d && !d.ruling, "No open directive " + ev.directive + ".");
+          need(d.partners.includes(ev.c), cname(ev.c) + " isn't a partner on this directive.");
+          spend(st, ev.c, ev.give, "directive");
+          const prev = d.commit[ev.c] || {}; for (const [k, n] of Object.entries(ev.give)) prev[k] = (prev[k] || 0) + n; d.commit[ev.c] = prev;
+          break;
+        }
+        case "rule": { // success: resources go to the bank (Notes 38, 120). fail: half back (Note 36), military: all lost (Note 37)
+          const d = st.directives[ev.directive]; need(d && !d.ruling, "This directive was already ruled on.");
+          d.ruling = ev.success ? "success" : "fail"; d.outcome = ev.outcome || ""; d.military = ev.military ?? d.military;
+          if (ev.ghg) addGhg(st, Math.trunc(ev.ghg)); // Tillotson, Dec 9: a carbon capture directive can lower greenhouse gases
+          if (!ev.success && !d.military) for (const [c, amt] of Object.entries(d.commit)) { const back = {}; for (const [k, n] of Object.entries(amt)) back[k] = half(n); give(st, c, back); }
+          break;
+        }
+
+        case "attack": { // Notes 81–87, 110–117. Numbers are the dais's call (Note 117); the UI pre-fills the rule-of-thumb.
+          phaseIs(st, "SPEND", ev);
+          const A = country(st, ev.attacker), D = country(st, ev.defender);
+          need(ev.attacker !== ev.defender, "Choose two different countries.");
+          // Note A7: an attack uses the attacker's one directive for the turn. If the attacker already sent a
+          // directive this turn, it counts only when that directive is marked as a military action (the same move).
+          // Dec 10 fix: an attack sent in as a special directive uses the Military committed on that directive
+          // (already taken from holdings), so it isn't counted twice. Survivors go back to the attacker. The attack
+          // is the directive's ruling: win = success, loss = failed military action (other committed resources are lost).
+          const viaDir = ev.directive ? st.directives[ev.directive] : null;
+          let escrow = 0;
+          if (ev.directive) {
+            need(viaDir && viaDir.c === ev.attacker && !viaDir.ruling, "That directive isn't an open directive of " + cname(ev.attacker) + ".");
+            // Tillotson, Dec 10: a joint special directive that attacks uses every partner's committed Military.
+            escrow = Object.values(viaDir.commit).reduce((t, a) => t + ((a || {}).D || 0), 0);
+            need((ev.committed || 0) <= escrow, "This directive committed " + escrow + " Military in all.");
+          } else {
+            const prior = st.directives[A.directive];
+            need(!A.directive || (prior && prior.military && prior.c === ev.attacker), cname(ev.attacker) + " has already used its directive this turn, and an attack uses one (Notes 41, A7). If that directive is this attack, use Record as attack on it instead.");
+            if (!A.directive) A.directive = "attack:" + ev.id;
+            need((ev.committed || 0) <= A.hold.D, cname(ev.attacker) + " holds only " + A.hold.D + " Military.");
+          }
+          need(ev.attackerLoss <= (ev.committed ?? A.hold.D) && ev.defenderLoss <= D.hold.D, "Losses can't exceed the military each side has in the fight.");
+          // Tillotson, Dec 10: in any attack, homeland or not, any other country may contribute Military to the
+          // attacker's side or the defender's side. helpers: [{ c, side: "A" | "D", pledged, loss }].
+          // (Older games stored "opposers", which are defender-side helpers.)
+          const helpers = [...(ev.helpers || []), ...(ev.opposers || []).map((o) => ({ ...o, side: "D" }))].filter((o) => o && o.c);
+          const seenH = new Set();
+          for (const o of helpers) {
+            need(o.c !== ev.attacker && o.c !== ev.defender, "A helper must be a third country.");
+            need(!seenH.has(o.c), cname(o.c) + " is listed twice."); seenH.add(o.c);
+            need((o.loss || 0) <= country(st, o.c).hold.D && (o.pledged ?? o.loss) <= country(st, o.c).hold.D, cname(o.c) + " holds only " + country(st, o.c).hold.D + " Military.");
+            need((o.loss || 0) <= (o.pledged ?? o.loss), cname(o.c) + " can't lose more than it sent.");
+          }
+          if (viaDir) {
+            // Survivors go back to each country in proportion to what it committed (largest remainders first).
+            const parts = Object.entries(viaDir.commit).map(([c, a]) => ({ c, d: (a || {}).D || 0 })).filter((q) => q.d > 0);
+            const surv = Math.max(0, escrow - ev.attackerLoss);
+            for (const q of parts) { q.back = escrow ? Math.floor(surv * q.d / escrow) : 0; q.rem = escrow ? surv * q.d / escrow - q.back : 0; }
+            let rest = surv - parts.reduce((t, q) => t + q.back, 0);
+            for (const q of [...parts].sort((a, b) => b.rem - a.rem)) { if (rest <= 0) break; q.back++; rest--; }
+            for (const q of parts) country(st, q.c).hold.D += q.back;
+            viaDir.ruling = ev.attackerWins ? "success" : "fail"; viaDir.military = true; viaDir.outcome = viaDir.outcome || ("Attack on " + cname(ev.defender) + (ev.attackerWins ? ": won" : ": failed")); }
+          else A.hold.D -= ev.attackerLoss;
+          D.hold.D -= ev.defenderLoss;
+          for (const o of helpers) country(st, o.c).hold.D -= (o.loss || 0);
+          const left = (ev.committed || 0) - ev.attackerLoss;
+          if (ev.attackerWins && ev.homeland) {
+            enterCrisis(st, ev.defender, "lost an attack on its homeland to " + cname(ev.attacker) + (left > 0 ? ", which occupies it" : ""), left > 0 ? "occupation" : "homeland");
+            if (left > 0) { D.occupiedBy = ev.attacker; D.occupiers = left; st.notes.push(cname(ev.attacker) + " occupies " + cname(ev.defender) + " with " + left + " Military left after the attack."); } // Tillotson, Dec 9
+          }
+          break;
+        }
+
+        case "resolution": { // Notes 98–104
+          phaseIs(st, "SPEND", ev);
+          need(!st.resolutions[ev.n], "Resolution " + ev.n + " already exists.");
+          st.resolutions[ev.n] = { n: ev.n, turn: st.turn, title: ev.title || "", pledges: [], vote: null };
+          break;
+        }
+        case "offer": {
+          const s = ev.slip; const c = s ? s.c : ev.c; const n = s ? s.res : ev.res; const amt = s ? s.give : ev.give;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const r = st.resolutions[n]; need(r, "There's no Resolution " + n + " yet.");
+          need(!r.vote, "Resolution " + n + " has already been voted on.");
+          for (const k of Object.keys(amt)) need(TRADABLE.includes(k), LABEL[k] + " can't be offered.");
+          const h = country(st, c).hold; for (const [k, v] of Object.entries(amt)) need(h[k] >= v, cname(c) + " holds only " + h[k] + " " + LABEL[k] + ".");
+          spend(st, c, amt, "offering"); // Tillotson, Dec 10: offered resources leave the game when offered, pass or fail
+          r.pledges.push({ c, give: amt, slip: s?.id, collected: amt });
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+        case "vote": {
+          const r = st.resolutions[ev.n]; need(r && !r.vote, "No open Resolution " + ev.n + ".");
+          const vetoes = (ev.vetoes || []).filter((c) => VETO.includes(c));
+          const passed = ev.yes > ev.no && vetoes.length === 0; // Note 125: majority of the countries that vote; Note 103 veto
+          r.vote = { yes: ev.yes, no: ev.no, vetoes, passed };
+          // Offerings were already taken when offered, and aren't given back if it fails (Tillotson, Dec 10).
+          break;
+        }
+
+        case "adjust": { // dais correction, always logged with a reason
+          need(ev.reason, "Give a reason for the correction.");
+          const x = country(st, ev.c);
+          for (const [k, n] of Object.entries(ev.delta || {})) { need(x.hold[k] + n >= 0, "That would make " + LABEL[k] + " negative."); x.hold[k] += n; }
+          for (const [k, l] of Object.entries(ev.levels || {})) x.levels[k] = l;
+          if (ev.crisis === 0) endCrisis(st, ev.c, "dais correction");
+          if (ev.ghg != null) { st.ghg += ev.ghg; if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0; }
+          break;
+        }
+        case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
+        case "crisis": enterCrisis(st, ev.c, ev.reason || "dais ruling", "dais"); break;
+        case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }
+        default: throw Error("Unknown event " + ev.type);
+      }
+      return st;
+    }
+
+    // Replays every event that isn't voided. Returns the state plus any event that no longer applies (e.g. after an undo).
+    function replay(events) {
+      const st = initial(); const broken = [];
+      for (const ev of events) {
+        if (ev.voided) continue;
+        const before = clone(st);
+        try { apply(st, ev); } catch (e) { broken.push({ id: ev.id, error: e.message }); Object.assign(st, before); }
+      }
+      return { state: st, broken };
+    }
+
+    // Try an event against the current state without committing.
+    function check(events, ev) { const { state } = replay(events); apply(clone(state), ev); return true; }
+
+    // A6: the turn code the dais pastes into Teams. Everyone sees everyone (perfect information).
+    // Population tokens for maintenance (Notes A9–A10): facts.P when the starting numbers have it, else Manpower.
+    const popOf = (c, x) => { const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
+    function stateCode(st) {
+      const rows = codes.map((c) => { const x = st.countries[c]; return c + ":" + ALL.map((k) => x.hold[k]).join(",") + ":" + Object.keys(ENGINES).map((k) => x.levels[k]).join(",") + ":" + (x.crisis ? x.crisisUntil : 0) + ":" + popOf(c, x); }); // crisis field = last turn of the crisis (0 = none)
+      return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
+    }
+
+    return { settings: S, codes, stateCode, cname, initial, apply, replay, check };
+  }
+
+  const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
+  const api = { CAUSE_LABEL, create, parseSlip, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
+  if (typeof module !== "undefined") module.exports = api; else root.SunEngine = api;
+})(this);
+</script>
+<script>
+const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR":{"name":"Israel","player":"Kevin Z","facts":{"T":{"units":18},"D":{"units":13},"W":{"units":2,"raw":6005125,"measure":"Population ages 15-64 / 10 million"},"L":{"units":9,"raw":25084,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":13},"F":{"units":9},"P":{"units":1,"raw":10122800.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":3,"D":1}},"SSD":{"name":"South Sudan","player":"Vivian","facts":{"E":{"units":12},"T":{"units":2},"D":{"units":3},"W":{"units":2,"raw":6572628,"measure":"Population ages 15-64 / 10 million"},"F":{"units":6},"L":{"units":13,"raw":327938,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":8},"P":{"units":1,"raw":12188788.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"USA":{"name":"United States","player":"Charlene","facts":{"T":{"units":20},"D":{"units":19},"W":{"units":3,"raw":220141214,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":11198155,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":19},"E":{"units":20},"F":{"units":16},"P":{"units":34,"raw":341784857.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":3,"F":2,"T":3,"D":3}},"DEU":{"name":"Germany","player":"Asher","facts":{"T":{"units":18},"D":{"units":14},"W":{"units":3,"raw":52527137,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":261410,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":18},"E":{"units":14},"F":{"units":13},"P":{"units":8,"raw":83491249.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":3,"F":1,"T":3,"D":1}},"CUB":{"name":"Cuba","player":"Taniya","facts":{"T":{"units":9},"D":{"units":3},"W":{"units":2,"raw":7481292,"measure":"Population ages 15-64 / 10 million"},"L":{"units":13,"raw":242572,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":6},"F":{"units":8},"P":{"units":1,"raw":10937203.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ESP":{"name":"Spain","player":"Ella","facts":{"T":{"units":16},"D":{"units":12},"W":{"units":2,"raw":32207413,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":810600,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":13},"F":{"units":13},"P":{"units":4,"raw":49355143.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":2,"D":1}},"RUS":{"name":"Russia","player":"Arimit","facts":{"T":{"units":13},"D":{"units":16},"W":{"units":3,"raw":94167097,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":12661963,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":19},"F":{"units":14},"P":{"units":14,"raw":143513328.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":1,"T":1,"D":2}},"BRA":{"name":"Brazil","player":"Selina","facts":{"T":{"units":12},"D":{"units":13},"W":{"units":3,"raw":146884644,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":6296112,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":17},"F":{"units":15},"P":{"units":21,"raw":212812405.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":2,"F":1,"T":1,"D":1}},"CHN":{"name":"China","player":"Maya","facts":{"T":{"units":14},"D":{"units":18},"W":{"units":4,"raw":976798955,"measure":"Population ages 15-64 / 10 million"},"L":{"units":19,"raw":5718211,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":20},"E":{"units":20},"F":{"units":20},"P":{"units":140,"raw":1406585000.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":3,"F":3,"T":1,"D":3}},"GBR":{"name":"United Kingdom","player":"Sophia","facts":{"T":{"units":18},"D":{"units":14},"W":{"units":3,"raw":43865394,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":2194349,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":15},"F":{"units":12},"P":{"units":6,"raw":69487000.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":3,"D":1}},"AUS":{"name":"Australia","player":"Carrie","facts":{"T":{"units":18},"D":{"units":11},"W":{"units":2,"raw":17520772,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":8497200,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":17},"F":{"units":13},"P":{"units":2,"raw":27614411.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":3,"D":1}},"TUR":{"name":"Turkey","player":"Ela","facts":{"T":{"units":14},"D":{"units":13},"W":{"units":3,"raw":58380949,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":617052,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":14},"F":{"units":14},"P":{"units":8,"raw":85878556.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":1,"D":1}},"IND":{"name":"India","player":"Sahasra","facts":{"T":{"units":8},"D":{"units":17},"W":{"units":4,"raw":989967399,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":3417617,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":18},"F":{"units":19},"P":{"units":146,"raw":1463865525.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":3,"T":1,"D":2}},"FRA":{"name":"France","player":"Conrad","facts":{"T":{"units":18},"D":{"units":13},"W":{"units":3,"raw":42055285,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":5118817,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":14},"F":{"units":13},"P":{"units":6,"raw":68720337.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":3,"D":1}},"JPN":{"name":"Japan","player":"Lexton","facts":{"T":{"units":17},"D":{"units":13},"W":{"units":3,"raw":72876601,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":2235622,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":18},"E":{"units":14},"F":{"units":13},"P":{"units":12,"raw":123366734.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":3,"F":1,"T":2,"D":1}},"AGO":{"name":"Angola","player":"Neel","facts":{"T":{"units":5},"D":{"units":6},"W":{"units":2,"raw":20002446,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":894120,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":11},"E":{"units":15},"F":{"units":12},"P":{"units":3,"raw":39040039.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ITA":{"name":"Italy","player":"Andreas","facts":{"T":{"units":17},"D":{"units":13},"W":{"units":2,"raw":37424897,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":450829,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":13},"F":{"units":13},"P":{"units":5,"raw":58915656.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":2,"D":1}},"VNM":{"name":"Vietnam","player":"Claire","facts":{"T":{"units":10},"D":{"units":11},"W":{"units":3,"raw":68397760,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":566455,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":14},"F":{"units":14},"P":{"units":10,"raw":101598527.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"UKR":{"name":"Ukraine","player":"Andy","facts":{"T":{"units":10},"D":{"units":13},"W":{"units":2,"raw":25422766,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":522419,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":14},"F":{"units":11},"P":{"units":3,"raw":38980376.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"SAU":{"name":"Saudi Arabia","player":"Kevin c","facts":{"T":{"units":16},"D":{"units":14},"W":{"units":2,"raw":25850598,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":1208424,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":18},"F":{"units":13},"P":{"units":3,"raw":36973555.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":1,"T":2,"D":1}},"NGA":{"name":"Nigeria","player":"Ryan","facts":{"T":{"units":4},"D":{"units":7},"W":{"units":3,"raw":130155065,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":730829,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":16},"F":{"units":14},"P":{"units":23,"raw":237527782.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"COD":{"name":"Democratic Republic of the Congo","player":"Ben","facts":{"T":{"units":1},"D":{"units":7},"W":{"units":3,"raw":55612277,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":1222790,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":11},"E":{"units":10},"F":{"units":10},"P":{"units":11,"raw":112832473.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"NER":{"name":"Niger","player":"Jia","facts":{"T":{"units":1},"D":{"units":3},"W":{"units":2,"raw":13733709,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":721966,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":9},"E":{"units":1},"F":{"units":10},"P":{"units":2,"raw":27917831.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"IDN":{"name":"Indonesia","player":"Jennika","facts":{"T":{"units":10},"D":{"units":12},"W":{"units":3,"raw":193093840,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":4044276,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":18},"F":{"units":16},"P":{"units":28,"raw":285721236.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":2,"T":1,"D":1}},"ARG":{"name":"Argentina","player":"Rosie","facts":{"T":{"units":12},"D":{"units":9},"W":{"units":2,"raw":30150350,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":2140151,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":15},"F":{"units":13},"P":{"units":4,"raw":45851378.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"FSM":{"name":"Micronesia","player":"Suveer","facts":{"T":{"units":1},"W":{"units":1,"raw":70388,"measure":"Population ages 15-64 / 10 million"},"L":{"units":1,"raw":1504222,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":1},"E":{"units":1},"D":{"units":1},"F":{"units":1},"P":{"units":0,"raw":113683.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ZAF":{"name":"South Africa","player":"Markus","facts":{"T":{"units":10},"D":{"units":8},"W":{"units":2,"raw":43157289,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":1440333,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":16},"F":{"units":10},"P":{"units":6,"raw":64747319.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"MEX":{"name":"Mexico","player":"Logan","facts":{"T":{"units":13},"D":{"units":12},"W":{"units":3,"raw":87993476,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":2665485,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":16},"F":{"units":14},"P":{"units":13,"raw":131946900.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":2,"F":1,"T":1,"D":1}},"KEN":{"name":"Kenya","player":"Irene","facts":{"T":{"units":6},"D":{"units":5},"W":{"units":2,"raw":33971376,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":385893,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":12},"E":{"units":9},"F":{"units":12},"P":{"units":5,"raw":57532493.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"LBY":{"name":"Libya","player":"Arjun","facts":{"E":{"units":15},"T":{"units":8},"D":{"units":6},"W":{"units":1,"raw":4906530,"measure":"Population ages 15-64 / 10 million"},"F":{"units":5},"L":{"units":12,"raw":1067063,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":10},"P":{"units":0,"raw":7458555.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"SDN":{"name":"Sudan","player":"Karen","facts":{"T":{"units":2},"D":{"units":5},"W":{"units":2,"raw":28365906,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":1070388,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":10},"E":{"units":11},"F":{"units":10},"P":{"units":5,"raw":51662147.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"KAZ":{"name":"Kazakhstan","player":"Advik","facts":{"T":{"units":12},"D":{"units":7},"W":{"units":2,"raw":12761934,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":1559759,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":16},"F":{"units":10},"P":{"units":2,"raw":20843754.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"PAK":{"name":"Pakistan","player":"Maxim","facts":{"E":{"units":14},"T":{"units":5},"D":{"units":12},"W":{"units":3,"raw":145447668,"measure":"Population ages 15-64 / 10 million"},"F":{"units":15},"L":{"units":17,"raw":651070,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"P":{"units":25,"raw":255219554.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ETH":{"name":"Ethiopia","player":"Paris","facts":{"E":{"units":10},"T":{"units":3},"D":{"units":7},"W":{"units":3,"raw":73950180,"measure":"Population ages 15-64 / 10 million"},"F":{"units":14},"L":{"units":16,"raw":643067,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":11},"P":{"units":13,"raw":135472051.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}}},"note":"Tillotson, Dec 9: no windfall, start empty, Manpower and population 1 token per 10 million, Land use blend. Engine levels all 1 until the weighting app sets them."},"P3":{"app":"sun-dais-config","period":"P3","countries":{"AGO":{"name":"Angola","player":"Mahi","facts":{"T":{"units":5},"D":{"units":6},"W":{"units":2,"raw":20002446,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":894120,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":11},"E":{"units":15},"F":{"units":12},"P":{"units":3,"raw":39040039.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ARG":{"name":"Argentina","player":"Jai","facts":{"T":{"units":12},"D":{"units":9},"W":{"units":2,"raw":30150350,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":2140151,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":15},"F":{"units":13},"P":{"units":4,"raw":45851378.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"AUS":{"name":"Australia","player":"Kayvon","facts":{"T":{"units":18},"D":{"units":11},"W":{"units":2,"raw":17520772,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":8497200,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":17},"F":{"units":13},"P":{"units":2,"raw":27614411.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":3,"D":1}},"BRA":{"name":"Brazil","player":"Shengle","facts":{"T":{"units":12},"D":{"units":13},"W":{"units":3,"raw":146884644,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":6296112,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":17},"F":{"units":15},"P":{"units":21,"raw":212812405.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":2,"F":1,"T":1,"D":1}},"CHN":{"name":"China","player":"Meet","facts":{"T":{"units":14},"D":{"units":18},"W":{"units":4,"raw":976798955,"measure":"Population ages 15-64 / 10 million"},"L":{"units":19,"raw":5718211,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":20},"E":{"units":20},"F":{"units":20},"P":{"units":140,"raw":1406585000.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":3,"F":3,"T":1,"D":3}},"CUB":{"name":"Cuba","player":"Rishan","facts":{"T":{"units":9},"D":{"units":3},"W":{"units":2,"raw":7481292,"measure":"Population ages 15-64 / 10 million"},"L":{"units":13,"raw":242572,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":6},"F":{"units":8},"P":{"units":1,"raw":10937203.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"COD":{"name":"Democratic Republic of the Congo","player":"Alex Jones","facts":{"T":{"units":1},"D":{"units":7},"W":{"units":3,"raw":55612277,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":1222790,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":11},"E":{"units":10},"F":{"units":10},"P":{"units":11,"raw":112832473.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"FRA":{"name":"France","player":"Lucas","facts":{"T":{"units":18},"D":{"units":13},"W":{"units":3,"raw":42055285,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":5118817,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":14},"F":{"units":13},"P":{"units":6,"raw":68720337.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":3,"D":1}},"DEU":{"name":"Germany","player":"Julian","facts":{"T":{"units":18},"D":{"units":14},"W":{"units":3,"raw":52527137,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":261410,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":18},"E":{"units":14},"F":{"units":13},"P":{"units":8,"raw":83491249.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":3,"F":1,"T":3,"D":1}},"IND":{"name":"India","player":"Eshan","facts":{"T":{"units":8},"D":{"units":17},"W":{"units":4,"raw":989967399,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":3417617,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":18},"F":{"units":19},"P":{"units":146,"raw":1463865525.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":3,"T":1,"D":2}},"IDN":{"name":"Indonesia","player":"Ian","facts":{"T":{"units":10},"D":{"units":12},"W":{"units":3,"raw":193093840,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":4044276,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":18},"F":{"units":16},"P":{"units":28,"raw":285721236.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":2,"T":1,"D":1}},"ISR":{"name":"Israel","player":"Henry","facts":{"T":{"units":18},"D":{"units":13},"W":{"units":2,"raw":6005125,"measure":"Population ages 15-64 / 10 million"},"L":{"units":9,"raw":25084,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":13},"F":{"units":9},"P":{"units":1,"raw":10122800.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":3,"D":1}},"ITA":{"name":"Italy","player":"Sahil","facts":{"T":{"units":17},"D":{"units":13},"W":{"units":2,"raw":37424897,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":450829,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":13},"F":{"units":13},"P":{"units":5,"raw":58915656.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":2,"D":1}},"JPN":{"name":"Japan","player":"Elizabeth","facts":{"T":{"units":17},"D":{"units":13},"W":{"units":3,"raw":72876601,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":2235622,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":18},"E":{"units":14},"F":{"units":13},"P":{"units":12,"raw":123366734.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":3,"F":1,"T":2,"D":1}},"KAZ":{"name":"Kazakhstan","player":"Alex Oh","facts":{"T":{"units":12},"D":{"units":7},"W":{"units":2,"raw":12761934,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":1559759,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":16},"F":{"units":10},"P":{"units":2,"raw":20843754.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"KEN":{"name":"Kenya","player":"Mirayaa","facts":{"T":{"units":6},"D":{"units":5},"W":{"units":2,"raw":33971376,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":385893,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":12},"E":{"units":9},"F":{"units":12},"P":{"units":5,"raw":57532493.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"MEX":{"name":"Mexico","player":"Grace","facts":{"T":{"units":13},"D":{"units":12},"W":{"units":3,"raw":87993476,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":2665485,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":17},"E":{"units":16},"F":{"units":14},"P":{"units":13,"raw":131946900.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":2,"F":1,"T":1,"D":1}},"FSM":{"name":"Micronesia","player":"James","facts":{"T":{"units":1},"W":{"units":1,"raw":70388,"measure":"Population ages 15-64 / 10 million"},"L":{"units":1,"raw":1504222,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":1},"E":{"units":1},"D":{"units":1},"F":{"units":1},"P":{"units":0,"raw":113683.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"NER":{"name":"Niger","player":"Dylan","facts":{"T":{"units":1},"D":{"units":3},"W":{"units":2,"raw":13733709,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":721966,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":9},"E":{"units":1},"F":{"units":10},"P":{"units":2,"raw":27917831.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"NGA":{"name":"Nigeria","player":"Masha","facts":{"T":{"units":4},"D":{"units":7},"W":{"units":3,"raw":130155065,"measure":"Population ages 15-64 / 10 million"},"L":{"units":18,"raw":730829,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":16},"F":{"units":14},"P":{"units":23,"raw":237527782.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"RUS":{"name":"Russia","player":"Eric","facts":{"T":{"units":13},"D":{"units":16},"W":{"units":3,"raw":94167097,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":12661963,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":19},"F":{"units":14},"P":{"units":14,"raw":143513328.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":1,"T":1,"D":2}},"SAU":{"name":"Saudi Arabia","player":"Hussain","facts":{"T":{"units":16},"D":{"units":14},"W":{"units":2,"raw":25850598,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":1208424,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":18},"F":{"units":13},"P":{"units":3,"raw":36973555.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":2,"F":1,"T":2,"D":1}},"ZAF":{"name":"South Africa","player":"Hanson","facts":{"T":{"units":10},"D":{"units":8},"W":{"units":2,"raw":43157289,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":1440333,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":14},"E":{"units":16},"F":{"units":10},"P":{"units":6,"raw":64747319.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":2,"G":1,"F":1,"T":1,"D":1}},"SSD":{"name":"South Sudan","player":"Natalie","facts":{"E":{"units":12},"T":{"units":2},"D":{"units":3},"W":{"units":2,"raw":6572628,"measure":"Population ages 15-64 / 10 million"},"F":{"units":6},"L":{"units":13,"raw":327938,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":8},"P":{"units":1,"raw":12188788.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"ESP":{"name":"Spain","player":"Kevin","facts":{"T":{"units":16},"D":{"units":12},"W":{"units":2,"raw":32207413,"measure":"Population ages 15-64 / 10 million"},"L":{"units":16,"raw":810600,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":13},"F":{"units":13},"P":{"units":4,"raw":49355143.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":2,"D":1}},"SDN":{"name":"Sudan","player":"Jason","facts":{"T":{"units":2},"D":{"units":5},"W":{"units":2,"raw":28365906,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":1070388,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":10},"E":{"units":11},"F":{"units":10},"P":{"units":5,"raw":51662147.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"TUR":{"name":"Turkey","player":"Ayush","facts":{"T":{"units":14},"D":{"units":13},"W":{"units":3,"raw":58380949,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":617052,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":14},"F":{"units":14},"P":{"units":8,"raw":85878556.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":1,"D":1}},"UKR":{"name":"Ukraine","player":"Aarav","facts":{"T":{"units":10},"D":{"units":13},"W":{"units":2,"raw":25422766,"measure":"Population ages 15-64 / 10 million"},"L":{"units":17,"raw":522419,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":13},"E":{"units":14},"F":{"units":11},"P":{"units":3,"raw":38980376.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}},"GBR":{"name":"United Kingdom","player":"Graham","facts":{"T":{"units":18},"D":{"units":14},"W":{"units":3,"raw":43865394,"measure":"Population ages 15-64 / 10 million"},"L":{"units":14,"raw":2194349,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":16},"E":{"units":15},"F":{"units":12},"P":{"units":6,"raw":69487000.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":2,"F":1,"T":3,"D":1}},"USA":{"name":"United States","player":"Aden","facts":{"T":{"units":20},"D":{"units":19},"W":{"units":3,"raw":220141214,"measure":"Population ages 15-64 / 10 million"},"L":{"units":20,"raw":11198155,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":19},"E":{"units":20},"F":{"units":16},"P":{"units":34,"raw":341784857.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":3,"G":3,"F":2,"T":3,"D":3}},"VNM":{"name":"Vietnam","player":"Kingston","facts":{"T":{"units":10},"D":{"units":11},"W":{"units":3,"raw":68397760,"measure":"Population ages 15-64 / 10 million"},"L":{"units":15,"raw":566455,"measure":"(1/2 arable + 1/2 (land area + EEZ)) km2 / 100,000 (GAP: scale)"},"G":{"units":15},"E":{"units":14},"F":{"units":14},"P":{"units":10,"raw":101598527.0,"measure":"Total population / 10 million (maintenance)"}},"engineLevels":{"E":1,"G":1,"F":1,"T":1,"D":1}}},"note":"Tillotson, Dec 9: no windfall, start empty, Manpower and population 1 token per 10 million, Land use blend. Engine levels all 1 until the weighting app sets them."}};
+const { LABEL, ENGINES, ALL, TRADABLE, PHASE_LABEL, VETO } = SunEngine;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const SETTING_INFO = {
+  turns: ["Number of turns", "Note 97"], maxLevel: ["Highest engine level", "Note 27"], maxLevelsPerTurn: ["Levels per turn, all engines", "Notes 106–107"],
+  ghgLimit: ["Greenhouse gas loss point", "Note A7"], ghgRemovedPerTurn: ["Removed by the carbon cycle each turn", "Notes 90–91"],
+  ghgStart: ["Greenhouse gas at the start", "GAP: not stated"], ghgFloorZero: ["Total can't go below 0", "Tillotson, Dec 9"],
+  ghgRemoveAt: ["Phase when the carbon cycle removes gas", "Maintenance: Tillotson, Dec 9"],
+  startEmpty: ["Countries start with no tradable tokens (no windfall)", "Off: Tillotson, Dec 10 opens with the weighting app's starting numbers"], skipTurn1Production: ["No production in turn 1", "Off: Tillotson, Dec 9 starts with a production round"],
+  crisisCycles: ["Turns a crisis lasts after the turn it starts (then the country pulls out on its own)", "Tillotson, Dec 10"],
+  crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
+  landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
+  autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
+};
+
+// ---------- storage ----------
+// Local mode: the game lives in this browser (sun-dais.html opened as a file).
+// Online mode: served by the SUN director Worker (Wu's Cloudflare app). The game lives in a Durable Object,
+// every change is re-checked there with the same engine, and other laptops' changes arrive by polling.
+let period = safeLocal.getItem("sun-dais-period") || "P2";
+let game, engine, view, server = null;
+const key = () => "sun-dais-" + period;
+function load() {
+  game = JSON.parse(safeLocal.getItem(key()) || "null") || { config: DEFAULTS[period], events: [], seq: 0 };
+  game.config.period = period;
+  engine = SunEngine.create(game.config);
+}
+function adopt(g, rev) { game = g; period = g.config.period || period; engine = SunEngine.create(game.config); if (server) server.rev = rev; }
+function setSync(kind, text) { const b = $("sync"); b.hidden = !server; b.className = kind === "ok" ? "" : kind; b.textContent = text; }
+async function api(path, body) {
+  const res = await fetch("api/" + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-desk-token": server?.token || "" }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  if (res.status === 401) { const e = Error("Password required."); e.auth = true; throw e; }
+  return res.json();
+}
+// Sends one change to the server, in order. Network trouble: keeps retrying. Rejected (another laptop acted first,
+// or the server's check failed): takes the server's game and drops this laptop's later unsent changes.
+function send(body) {
+  if (!server) { safeLocal.setItem(key(), JSON.stringify(game)); return; }
+  const epoch = server.epoch; server.pending++; setSync("warn", "Saving…");
+  server.queue = server.queue.then(async () => {
+    if (epoch !== server.epoch) return;
+    for (;;) {
+      try {
+        const r = await api("op", { ...body, rev: server.rev });
+        if (r.ok) { server.rev = r.rev; break; }
+        server.epoch++; adopt(r.game, r.rev); render(); showPending();
+        verdict("bad", "Not saved: " + r.error + " The dais now shows the saved game. Check it and scan again if needed.");
+        break;
+      } catch (e) {
+        if (e.auth) { await needLogin(); continue; }
+        setSync("bad", "Offline · retrying"); await new Promise((ok) => setTimeout(ok, 3000));
+      }
+    }
+  }).finally(() => { server.pending--; if (!server.pending) setSync("ok", "Saved online"); });
+}
+const save = () => send({ op: "replace", game });
+const nextId = () => "a" + (++game.seq);
+function commit(ev) {
+  ev.id = nextId(); ev.time = new Date().toISOString();
+  try { engine.check(game.events, ev); } catch (e) { game.seq--; throw e; }
+  game.events.push(ev); send({ op: "commit", ev }); render();
+  return ev;
+}
+function voidEvent(ev) { ev.voided = new Date().toISOString(); send({ op: "void", id: ev.id, time: ev.voided }); render(); }
+let loginWait = null;
+function needLogin() {
+  if (loginWait) return loginWait;
+  $("loginBox").hidden = false; $("loginPw").focus();
+  return loginWait = new Promise((done) => {
+    $("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await fetch("api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: $("loginPw").value }) }).then((x) => x.json());
+        if (!r.token) throw Error(r.error || "Wrong password.");
+        server.token = r.token; safeSession.setItem("sun-desk-token", r.token);
+        $("loginBox").hidden = true; $("loginPw").value = ""; $("loginNote").textContent = ""; loginWait = null; done();
+      } catch (err) { $("loginNote").textContent = err.message; }
+    };
+  });
+}
+async function poll() {
+  if (!server || server.pending || loginWait) return;
+  try {
+    const r = await api("game?rev=" + server.rev);
+    if (r.game && !server.pending) { adopt(r.game, r.rev); render(); showPending(); }
+    setSync("ok", "Saved online");
+  } catch (e) { if (e.auth) needLogin(); else setSync("bad", "Offline"); }
+}
+async function boot() {
+  if (location.protocol.startsWith("http") && !window.__OFFLINE__) {
+    server = { token: safeSession.getItem("sun-desk-token") || "", rev: 0, queue: Promise.resolve(), pending: 0, epoch: 0 };
+    for (;;) {
+      try { const r = await api("game"); if (r.game) { adopt(r.game, r.rev); break; } server = null; break; }
+      catch (e) { if (e.auth) { await needLogin(); continue; } server = null; break; }
+    }
+  }
+  if (!server) load();
+  else {
+    $("periodSel").hidden = true; $("serverBox").hidden = false;
+    $("storeHint").textContent = "This class's game is saved online. Press Save game file at the end of every class anyway.";
+    setSync("ok", "Saved online"); setInterval(poll, 3000);
+  }
+  render(); showTab("scan"); showPending();
+}
+// Country picker: a grid of buttons instead of a native drop-down (those vanish in some viewers).
+function makePick(id) {
+  const host = $(id); let val = "";
+  const btn = el("button", { type: "button", className: "light" }), grid = el("div", { className: "pickgrid", hidden: true });
+  host.append(btn, grid);
+  Object.defineProperty(host, "value", { get: () => val, set: (v) => { val = v || ""; btn.textContent = (val ? cname(val) : "Choose a country") + " ▾"; } });
+  btn.onclick = () => {
+    grid.hidden = !grid.hidden;
+    if (!grid.hidden) grid.replaceChildren(...sorted().map((c) => el("button", { type: "button", className: c === val ? "on" : "", textContent: cname(c), onclick: () => { host.value = c; grid.hidden = true; host.dispatchEvent(new Event("input")); } })));
+  };
+  document.addEventListener("click", (e) => { if (!host.contains(e.target)) grid.hidden = true; });
+}
+const cname = (c) => game.config.countries[c]?.name || c;
+const sorted = () => Object.keys(game.config.countries).sort((a, b) => cname(a).localeCompare(cname(b)));
+const amt = (o) => SunEngine.amountsText(o || {});
+const chip = (k, text) => el("span", { className: "rc r-" + k, textContent: text || LABEL[k] });
+for (const id of ["atkA", "atkD", "adjC", "oppC"]) makePick(id);
+
+// ---------- Form rows (Tillotson, Dec 10: card/slip scanning removed) ----------
+function verdict(kind, text) { $("formResult").prepend(el("div", { className: "verdict " + kind, textContent: text })); }
+function clearScan() {}
+function showPending() {}
+function describe(ev) {
+  const s = ev.slip;
+  switch (ev.type) {
+    case "trade": return `${cname(s.c)} gives ${amt(s.give)} to ${cname(s.to)} and gets ${amt(s.get)}`;
+    case "maint": return `${cname(s.c)} pays maintenance: ${amt(s.pay)}`;
+    case "upgrade": return `${cname(s.c)} raises ${LABEL[s.eng]} from ${s.from} to ${s.to}, paying ${amt(s.pay)}`;
+    case "offer": return `${cname(s.c)} pledges ${amt(s.give)} to Resolution ${s.res}`;
+    case "directive": return `${cname(s.c)} directive${s.with.length ? " with " + s.with.map(cname).join(", ") : ""}, committing ${amt(s.give)}`;
+  }
+}
+const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
+function balanceTable(cs) {
+  const st = view.state;
+  const t = el("table", {}, el("tr", {}, el("th", { className: "l", textContent: "" }), ...ALL.map((k) => el("th", {}, chip(k)))));
+  for (const c of cs) {
+    const x = st.countries[c];
+    t.append(el("tr", {}, el("td", { className: "l", textContent: cname(c) + (x.crisis ? " (crisis)" : "") }), ...ALL.map((k) => el("td", { textContent: x.hold[k] + (ENGINES[k] ? " · L" + x.levels[k] : "") }))));
+  }
+  return el("div", { className: "box" }, el("h2", { textContent: "Live holdings · engine levels" }), t);
+}
+// ---------- tabs ----------
+const TABS = [["scan", "Enter Turns"], ["board", "Stats"], ["status", "Turn status"], ["dir", "Directives & military"], ["res", "Resolutions"], ["log", "Log"], ["setup", "Setup"]];
+let tab = "scan";
+function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "scan") $("formPaste").focus(); }
+for (const [id, label] of TABS) $("tabs").append(el("button", { textContent: label, onclick: () => showTab(id) }));
+
+// ---------- next phase ----------
+$("next").onclick = () => {
+  const st = view.state;
+  const nx = SunEngine.PHASES[SunEngine.PHASES.indexOf(st.phase) + 1];
+  const nextLabel = st.phase === "SPEND" || st.phase === "SETUP" ? (st.turn >= engine.settings.turns && st.phase === "SPEND" ? "end the game" : "start turn " + (st.turn + 1) + " (news and income)") : nx === "MAINT" && engine.settings.autoMaint ? "draw maintenance automatically and move to Spending" : "move to " + PHASE_LABEL[nx];
+  let warn = "";
+  if (st.phase === "MAINT") { const unpaid = sorted().filter((c) => st.countries[c].owed > 0 && !st.countries[c].paid && !st.countries[c].maintFailed); if (unpaid.length) warn = "\n\n" + unpaid.length + " countries haven't paid and will go into crisis:\n" + unpaid.map(cname).join(", "); }
+  if (st.phase === "SPEND") { const open = Object.values(st.directives).filter((d) => !d.ruling).length; if (open) warn = "\n\n" + open + " directive(s) still have no ruling. Their resources stay held."; }
+  if (!confirm("Ready to " + nextLabel + "?" + warn)) return;
+  try { commit({ type: "advance" }); clearScan(); } catch (e) { alert(e.message); }
+};
+
+// Back one phase (Tillotson, Dec 10): undoes the last Next phase, including what it did by itself
+// (income, maintenance, greenhouse gas), plus any actions recorded since. Form rows can be pasted again.
+$("back").onclick = () => {
+  const live = game.events.filter((e) => !e.voided);
+  const i = live.map((e) => e.type).lastIndexOf("advance"); if (i < 0) return;
+  const before = engine.replay(live.slice(0, i)).state, now = view.state;
+  const after = live.slice(i + 1);
+  const where = (s) => s.phase === "SETUP" ? "Setup (before turn 1)" : "turn " + s.turn + ", " + PHASE_LABEL[s.phase];
+  let msg = "Go back from " + where(now) + " to " + where(before) + "?\n\nWhatever the move did by itself (income, maintenance, greenhouse gas) is undone too.";
+  if (after.length) msg += "\n\nThese " + after.length + " action(s) recorded since will also be undone:\n" + after.slice(0, 12).map((e) => "• " + evText(e)).join("\n") + (after.length > 12 ? "\n• …and " + (after.length - 12) + " more" : "") + "\n\nForm rows for them can be pasted again afterward.";
+  if (!confirm(msg)) return;
+  for (const e of [...after].reverse()) voidEvent(e);
+  voidEvent(live[i]);
+  clearScan();
+};
+
+// ---------- render ----------
+const HELP = {
+  SETUP: "Load starting numbers in Setup, then press Next phase to start turn 1.",
+  NEWS: "News and income: read the news for this five-year period. Income (production) is done. Copy the turn code for Teams so players load it into the Player app. Nothing to scan.",
+  TRADE: "Trades: paste the SUN Trade Form responses. A trade goes through when both partners' matching codes are in. Unmatched offers expire when you move on. (Backup: each trader scans their card, then their slip.)",
+  MAINT: engineMaintHelp,
+  SPEND: "Spending: paste the SUN Spending Form responses (upgrades, directives and offerings). Rule on directives and record attacks on the Directives tab, and votes on the Resolutions tab.",
+  OVER: "The game is over.",
+};
+function engineMaintHelp() { return engine.settings.autoMaint ? "Maintenance was drawn automatically: Food, then goods, alternating, until each country's cost was paid (Note A8). Anyone who couldn't pay is now in crisis. Check Turn status, then move on." : "Maintenance: paste each player's maintenance code from the Form. Anyone who hasn't paid when you move on goes into crisis."; }
+function render() {
+  view = engine.replay(game.events);
+  const st = view.state, S = engine.settings;
+  $("hPeriod").textContent = period; $("hTurn").textContent = st.turn ? st.turn + " / " + S.turns : "–";
+  $("hPhase").textContent = PHASE_LABEL[st.phase]; $("hGhg").textContent = st.ghg; $("hGhgMax").textContent = S.ghgLimit;
+  $("ghgMeter").firstElementChild.style.width = Math.min(100, 100 * st.ghg / S.ghgLimit) + "%"; $("ghgMeter").classList.toggle("hot", st.ghg >= 0.8 * S.ghgLimit);
+  $("lostBanner").hidden = !st.lost; $("lostBanner").textContent = "Greenhouse gas reached " + S.ghgLimit + ". Everyone loses (Notes 89, 95, A7).";
+  $("next").textContent = st.phase === "OVER" ? "Game over" : st.phase === "SETUP" ? "Start turn 1 ▸" : st.phase === "SPEND" ? (st.turn >= S.turns ? "End game ▸" : "Start turn " + (st.turn + 1) + " ▸") : "Next phase ▸";
+  $("next").disabled = st.phase === "OVER";
+  $("back").disabled = !game.events.some((e) => !e.voided && e.type === "advance");
+  $("codeBox").value = engine.stateCode(st);
+  const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
+  $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a code for this pair that doesn't match. Both must send the same trade, reversed.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
+  renderBoard(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderSetup(st);
+}
+function renderBoard(st) {
+  const t = el("table", {}, el("tr", {}, el("th", { className: "l", textContent: "Country" }), ...ALL.map((k) => el("th", {}, chip(k, LABEL[k].split(" ")[0]))), ...Object.keys(ENGINES).map((k) => el("th", {}, chip(k, "Lv " + LABEL[k].split(" ")[0]))), el("th", { className: "l", textContent: "" })));
+  for (const c of sorted()) {
+    const x = st.countries[c];
+    t.append(el("tr", { className: x.crisis ? "crisis" : "" }, el("td", { className: "l", textContent: cname(c) }), ...ALL.map((k) => el("td", { textContent: x.hold[k] })), ...Object.keys(ENGINES).map((k) => el("td", { textContent: x.levels[k] })), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag c", textContent: "crisis " + x.crisis }) : null)));
+  }
+  $("board").replaceChildren(t);
+}
+$("codeBtn").onclick = async () => { const code = engine.stateCode(view.state);
+  console.log("[SUN dais] turn code", { length: code.length, first40: code.slice(0, 40), last40: code.slice(-40), countries: Object.keys(view.state.countries).length, endsWithEND: /\|END\d+$/.test(code) });
+  try { await navigator.clipboard.writeText(code);
+    console.log("[SUN dais] copied to clipboard");
+    $("codeBtn").textContent = "Copied ✓"; } catch (e) { console.warn("[SUN dais] clipboard copy failed, falling back to the board box:", e.message); showTab("board"); $("codeBox").select(); $("codeBtn").textContent = "Select the code on the board and copy"; } setTimeout(() => $("codeBtn").textContent = "Copy turn code for Teams", 2500); };
+$("bigBoard").onchange = () => $("p-board").classList.toggle("proj", $("bigBoard").checked);
+function renderStatus(st) {
+  const t = el("table", {}, el("tr", {}, ...["Country", "Player", "Maintenance owed", "Paid", "Levels raised", "Directive", "Crisis"].map((h) => el("th", { className: "l", textContent: h }))));
+  for (const c of sorted()) {
+    const x = st.countries[c];
+    const paid = x.paid ? el("span", { className: "tag p", textContent: amt(x.paid) }) : x.maintFailed ? el("span", { className: "tag c", textContent: "couldn't pay · took " + amt(x.drawn) }) : x.owed ? el("span", { className: "tag u", textContent: "not yet" }) : "–";
+    t.append(el("tr", {}, el("td", { className: "l", textContent: cname(c) }), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l", textContent: x.owed || "–" }), el("td", { className: "l" }, paid), el("td", { className: "l", textContent: x.raised + " / " + engine.settings.maxLevelsPerTurn }), el("td", { className: "l", textContent: x.directive ? "used" : "–" }), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag c", textContent: "Crisis through turn " + x.crisisUntil + (Object.keys(x.causes || {}).length ? " (" + Object.keys(x.causes).map((k) => SunEngine.CAUSE_LABEL[k] || k).join(", ") + ")" : "") + (x.occupiedBy ? " · occupied by " + cname(x.occupiedBy) : "") }) : "–", x.crisis ? el("button", { className: "light", textContent: "End crisis", title: "Dais ruling: the cause has stopped", onclick: () => { try { commit({ type: "endCrisis", c }); } catch (e) { alert(e.message); } } }) : null, x.occupiedBy ? el("button", { className: "light", textContent: cname(x.occupiedBy) + " has left", onclick: () => { try { commit({ type: "withdraw", c }); } catch (e) { alert(e.message); } } }) : null)));
+  }
+  const notes = el("ul", { className: "notes" }, ...st.notes.slice(-15).reverse().map((n) => el("li", { textContent: n })));
+  // Crisis log (Note A12): every time a country goes into crisis, stays in it, or comes out.
+  const rows = [];
+  for (const c of sorted()) for (const e of st.countries[c].crisisLog) rows.push({ c, ...e });
+  rows.sort((a, b) => b.turn - a.turn);
+  const clog = el("table", {}, el("tr", {}, ...["Turn", "Country", "What happened"].map((h) => el("th", { className: "l", textContent: h }))),
+    ...rows.map((r) => el("tr", { className: r.ended ? "" : "crisis" }, el("td", { className: "l", textContent: r.turn }), el("td", { className: "l", textContent: cname(r.c) }), el("td", { className: "l", textContent: r.ended ? "Out of crisis" : (r.continued ? "Crisis continues: " : "Into crisis: ") + r.why }))));
+  $("status").replaceChildren(t, el("h2", { textContent: "Crisis log", style: "margin-top:14px" }), rows.length ? clog : el("p", { className: "hint", textContent: "No crises yet." }), el("h2", { textContent: "Recent events", style: "margin-top:14px" }), notes);
+}
+
+// ---------- directives ----------
+let formRows = [];
+// Sender check (Tillotson chose it Dec 10): the Form records each responder's school login. A code for a country
+// must come from that country's saved email. Rows from anyone else are held back for the dais to look at.
+const EMAIL_RE = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const emails = () => game.config.emails || {};
+function emailCheck(line, c) {
+  const want = (emails()[c] || "").toLowerCase();
+  if (!want) return { ok: true, checked: false };
+  const found = [...line.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase());
+  if (!found.length) return { ok: false, why: "this row has no sign-in email. Turn on Record name in that Form." };
+  if (found.includes(want)) return { ok: true, checked: true };
+  const owner = Object.entries(emails()).find(([, e]) => found.includes(String(e).toLowerCase()));
+  return { ok: false, why: "sent from " + found[0] + (owner ? " (" + cname(owner[0]) + "'s student)" : "") + ", but " + cname(c) + "'s student is " + want + "." };
+}
+function matchCountry(label) {
+  const t = label.trim().toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); if (!t) return null;
+  const C = game.config.countries;
+  return Object.keys(C).find((c) => c.toLowerCase() === t) || Object.keys(C).find((c) => (C[c].name || "").toLowerCase() === t) || Object.keys(C).find((c) => (C[c].player || "").toLowerCase() === t) || null;
+}
+function renderEmails() {
+  const E = emails(), missing = sorted().filter((c) => !E[c]);
+  $("emailList").replaceChildren(el("table", {}, ...sorted().map((c) => el("tr", {}, el("td", { className: "l", textContent: cname(c) }), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l", textContent: E[c] || "– not set (not checked)" })))));
+  $("emailNote").textContent = Object.keys(E).length ? (missing.length ? missing.length + " countries have no email yet, so their rows aren't checked." : "Every country has an email. All Form rows are checked.") : "No emails saved yet. Form rows aren't checked.";
+}
+$("emailSave").onclick = () => {
+  const E = { ...emails() }, bad = [];
+  for (const line of $("emailIn").value.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const m = line.match(EMAIL_RE); if (!m) { if (/[@]/.test(line)) bad.push(line.trim() + " (email not readable)"); continue; } // template lines left blank are skipped
+    const rest = line.replace(m[0], "");
+    const parts = rest.split(/[,;\t]+/).map((x) => x.trim()).filter(Boolean);
+    let c = null;
+    for (const part of [rest.replace(/[,;\t]+/g, " "), ...parts]) { c = matchCountry(part); if (c) break; }
+    if (!c) { // a roster export like "Oh, Alex" or "Alex Oh (Period 3)": match a student name inside the line, if only one fits
+      const words = " " + rest.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+      const hits = Object.keys(game.config.countries).filter((k) => { const pl = (game.config.countries[k].player || "").toLowerCase().trim(); return pl && pl.split(/\s+/).every((w) => words.includes(" " + w + " ")); });
+      if (hits.length === 1) c = hits[0];
+    }
+    if (!c) { bad.push(line.trim() + " (country or student not found)"); continue; }
+    E[c] = m[0].toLowerCase();
+  }
+  game.config.emails = E; save(); renderEmails();
+  $("emailIn").value = bad.join("\n");
+  if (bad.length) $("emailNote").textContent = "Saved the rest. Check the lines left in the box: " + bad.length + " couldn't be matched.";
+};
+// Forms workflow (Tillotson, Dec 9): every row with a Player app code becomes the matching action, in order.
+function readForm() {
+  formRows = [];
+  const st = view.state, seen = new Set();
+  for (const line of $("formPaste").value.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const m = /SUN1\|(?:TRD|MNT|OFR|DIR|UPG)\|[^\t"\s]+/.exec(line);
+    if (!m) continue; // header row or a row with no code
+    const text = line.replace(m[0], "").split("\t").map((x) => x.trim()).filter((x) => x.length > 2 && !/@/.test(x) && !/^\d{1,4}[\/-]\d{1,2}[\/-]\d{1,4}/.test(x) && !/^\d+$/.test(x)).join(" · ");
+    let slip; try { slip = SunEngine.parseSlip(m[0]); } catch (e) { formRows.push({ line, state: "bad", error: e.message }); continue; }
+    if (game.config.period && slip.period !== game.config.period) { formRows.push({ slip, state: "other" }); continue; } // both classes can share one pair of Forms
+    if (st.usedSlips[slip.id] || seen.has(slip.id)) { formRows.push({ slip, state: "done" }); continue; }
+    seen.add(slip.id);
+    if (slip.turn < st.turn) { formRows.push({ slip, state: "old" }); continue; }
+    const chk = emailCheck(line, slip.c);
+    if (!chk.ok) { formRows.push({ slip, state: "fake", error: chk.why, ev: { type: SLIP_TYPE[slip.kind], slip, text: slip.kind === "DIR" ? ([slip.say, text].filter(Boolean).join(" · ") || undefined) : undefined } }); continue; }
+    formRows.push({ slip, state: "new", checked: chk.checked, ev: { type: SLIP_TYPE[slip.kind], slip, text: slip.kind === "DIR" ? ([slip.say, text].filter(Boolean).join(" · ") || undefined) : undefined } });
+  }
+  const trial = [...game.events]; let i = 0;
+  for (const r of formRows) if (r.state === "new") { const ev = { ...r.ev, id: "f" + i++ }; try { engine.check(trial, ev); trial.push(ev); r.ok = true; } catch (e) { r.error = e.message; } }
+  const okN = formRows.filter((r) => r.ok).length, done = formRows.filter((r) => r.state === "done").length, old = formRows.filter((r) => r.state === "old").length;
+  $("formCount").textContent = `${okN} new to apply · ${done} already applied` + (old ? ` · ${old} from earlier turns, not applied` : "");
+  const fakes = formRows.filter((r) => r.state === "fake");
+  const others = formRows.filter((r) => r.state === "other").length;
+  if (others) $("formCount").textContent += ` · ${others} from the other class, skipped`;
+  if (fakes.length) $("formCount").textContent += ` · ${fakes.length} held back: wrong sender`;
+  $("formResult").replaceChildren(...fakes.map((r) => el("div", { className: "verdict bad" }, "⚠ Possible faker: " + describe(r.ev) + " — " + r.error + " ",
+      el("button", { className: "light", type: "button", textContent: "Apply anyway", onclick: () => { try { commit({ ...r.ev }); console.log("[SUN dais] applied a flagged row anyway", r.slip.id); readForm(); } catch (e) { alert(e.message); } } }))),
+    ...formRows.filter((r) => r.state === "new" || r.state === "bad").map((r) => el("div", { className: "verdict " + (r.ok ? "ok" : "bad"), textContent: (r.ok ? "✓ " : "✗ ") + (r.ev ? describe(r.ev) : r.line.slice(0, 80)) + (r.ok ? (r.checked ? "" : " (sender not checked: no email saved for this country)") : " — " + r.error) })));
+  $("formApply").disabled = !okN;
+}
+$("formPaste").addEventListener("input", readForm);
+$("formApply").onclick = () => {
+  let n = 0;
+  for (const r of formRows) if (r.ok) { try { commit({ ...r.ev }); n++; } catch (e) { r.error = e.message; } }
+  $("formPaste").value = ""; $("formApply").disabled = true; $("formCount").textContent = "";
+  $("formResult").replaceChildren(el("div", { className: "verdict ok", textContent: "Applied " + n + " row(s). Rows with ✗ above still need fixing by the player." }), ...formRows.filter((r) => r.state === "new" && !r.ok).map((r) => el("div", { className: "verdict bad", textContent: "✗ " + describe(r.ev) + " — " + r.error })));
+};
+function judgePacket(d, st) {
+  const lines = ["SUN directive for judging", "Turn " + d.turn + " of " + engine.settings.turns + " (each turn stands for five years)", "Country: " + cname(d.c) + (d.partners.length ? " with " + d.partners.map(cname).join(", ") : ""), "Resources committed: " + Object.entries(d.commit).map(([c, a]) => cname(c) + ": " + amt(a)).join("; "), "Directive: " + (d.text || "(no text)"), "",
+    "How to judge (SUN rules, section 9): give a first ruling of success or failure. The dais can overrule it. Consider world events, the country's past actions, and its standing with other countries.",
+    "Success: committed resources are removed from the game; the dais decides the outcome. Failure: half the committed resources are returned (round down). Failed military action (an invasion): all committed resources are lost. A joint attack uses every partner's committed Military. Nuclear weapons are not part of the game. A country in crisis pulls out on its own after 2 turns.",
+    "", "Current standing (greenhouse gas " + st.ghg + " of " + engine.settings.ghgLimit + "):"];
+  for (const c of [d.c, ...d.partners]) { const x = st.countries[c]; lines.push(cname(c) + " — " + ALL.map((k) => LABEL[k] + " " + x.hold[k]).join(", ") + " | engine levels " + Object.keys(ENGINES).map((k) => LABEL[k] + " " + x.levels[k]).join(", ") + (x.crisis ? " | IN CRISIS" : "") + (x.occupiedBy ? " | occupied by " + cname(x.occupiedBy) : "")); }
+  const past = Object.values(st.directives).filter((p) => p.id !== d.id && p.ruling && [d.c, ...d.partners].some((c) => p.c === c || p.partners.includes(c))).sort((a, b) => a.turn - b.turn);
+  lines.push("", "Past directives:", ...(past.length ? past.map((p) => "Turn " + p.turn + " · " + cname(p.c) + ": " + (p.text || "(no text)") + " → " + (p.ruling === "success" ? "succeeded" : "failed") + (p.outcome ? " (" + p.outcome + ")" : "")) : ["none"]));
+  return lines.join("\n");
+}
+function renderDirectives(st) {
+  const list = Object.values(st.directives).sort((a, b) => b.turn - a.turn);
+  $("dirList").replaceChildren(...(list.length ? list.map((d) => {
+    const box = el("div", { className: "box" }, el("h2", { textContent: "Turn " + d.turn + " · " + cname(d.c) + (d.partners.length ? " + " + d.partners.map(cname).join(", ") : "") }),
+      el("div", { textContent: "Committed: " + Object.entries(d.commit).map(([c, a]) => cname(c) + " " + amt(a)).join("; ") + (d.partners.some((p) => !d.commit[p]) ? " (waiting on " + d.partners.filter((p) => !d.commit[p]).map(cname).join(", ") + ")" : "") }),
+      d.text ? el("pre", { textContent: d.text }) : null);
+    if (d.ruling) box.append(el("div", { className: "verdict " + (d.ruling === "success" ? "ok" : "bad"), textContent: (d.ruling === "success" ? "Succeeded. Committed resources were removed from the game." : d.military ? "Failed (military). All resources lost." : "Failed. Half returned, rounded down.") + (d.outcome ? " Outcome: " + d.outcome : "") }));
+    else {
+      const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
+      const mil = el("input", { type: "checkbox" });
+      const ghg = el("input", { type: "number", value: 0, title: "For example −20 for a carbon capture directive" });
+      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
+      box.append(el("div", { className: "row" }, attackBtn, el("button", { className: "light", textContent: "Copy for AI judge", onclick: (ev) => { const text = judgePacket(d, st); navigator.clipboard.writeText(text).then(() => { ev.target.textContent = "Copied ✓"; }, () => { const ta = el("textarea", { rows: 8, readOnly: true, value: text, style: "width:100%" }); ev.target.after(ta); ta.select(); ev.target.textContent = "Press Ctrl+C to copy the highlighted text"; }); } }), el("label", {}, mil, " Military action")),
+        el("div", { className: "row" }, outcome),
+        el("div", { className: "row" }, el("label", {}, "Greenhouse gas change if it succeeds ", ghg), el("span", { className: "hint", textContent: "e.g. −20 for carbon capture" })),
+        el("div", { className: "row" }, el("button", { className: "go", textContent: "Succeeds", onclick: () => commit({ type: "rule", directive: d.id, success: true, outcome: outcome.value, military: mil.checked, ghg: Math.trunc(+ghg.value || 0) }) }), el("button", { className: "danger", textContent: "Fails", onclick: () => commit({ type: "rule", directive: d.id, success: false, outcome: outcome.value, military: mil.checked }) })));
+    }
+    return box;
+  }) : [el("p", { className: "hint", textContent: "No directives yet." })]));
+  for (const id of ["atkA", "atkD", "oppC"]) if (!game.config.countries[$(id).value]) $(id).value = sorted()[0];
+  atkFill();
+}
+let atkDir = null; // directive this attack resolves (Dec 10 fix: no double-counted Military)
+let opposers = [], oppSide = "D"; // helpers on either side (Tillotson, Dec 10)
+function atkFill() {
+  const st = view.state;
+  if (atkDir && (!st.directives[atkDir] || st.directives[atkDir].ruling)) atkDir = null;
+  const dd = atkDir ? st.directives[atkDir] : null;
+  if (dd) $("atkA").value = dd.c;
+  $("atkDirNote").hidden = !dd;
+  const ddD = dd ? Object.values(dd.commit).reduce((t, a) => t + ((a || {}).D || 0), 0) : 0;
+  if (dd) $("atkDirNote").replaceChildren("Resolving " + cname(dd.c) + (dd.partners.length ? " and " + dd.partners.map(cname).join(", ") : "") + "'s special directive: " + ddD + " Military committed in all" + (dd.partners.length ? " (every partner's Military fights; survivors go back in proportion)" : "") + ". ", el("button", { className: "light", type: "button", textContent: "Not a directive attack", onclick: () => { atkDir = null; atkFill(); } }));
+  const D = st.countries[$("atkD").value]?.hold.D ?? 0, A = dd ? ddD : (st.countries[$("atkA").value]?.hold.D ?? 0), n = Math.min(A, Math.max(0, Math.floor(+$("atkN").value || 0)));
+  const ratio = Math.max(1, +$("atkRatio").value || 1.5), home = $("atkHome").checked;
+  const helpA = opposers.filter((o) => o.side === "A").reduce((t, o) => t + o.pledged, 0), helpD = opposers.filter((o) => o.side === "D").reduce((t, o) => t + o.pledged, 0);
+  const At = n + helpA, Dt = D + helpD;
+  const dl = Math.min(Dt, Math.floor(At / ratio)), wins = Dt > 0 ? dl >= Dt : At > 0;
+  const sideLossA = wins ? Math.min(At, Math.ceil(Dt * ratio)) : At;
+  const own = At ? Math.round(sideLossA * n / At) : 0, ownD = Dt ? Math.round(dl * D / Dt) : 0;
+  $("atkHint").textContent = (dd ? `Attacker committed ${A} Military, defender holds ${D}.` : `Attacker holds ${A} Military, defender holds ${D}.`) + (helpA || helpD ? ` With helpers: attacking side ${At}, defending side ${Dt}. Attacking side loses ${sideLossA} in total and defending side ${dl}; the boxes below show the attacker's and defender's own shares, and each helper's loss is what you entered.` : "") + (wins && home && n - own > 0 ? ` ${n - own} of the attacker's own tokens would be left over and occupy the country.` : "");
+  $("atkLA").value = own; $("atkLD").value = ownD; $("atkWin").checked = wins;
+  for (const b of $("oppSide").children) b.classList.toggle("on", b.dataset.s === oppSide);
+  $("oppList").replaceChildren(...opposers.map((o, i) => el("span", { textContent: cname(o.c) + (o.side === "A" ? " helps attacker" : " helps defender") + ": sends " + o.pledged + ", loses " + o.loss + " ✕", style: "cursor:pointer", onclick: () => { opposers.splice(i, 1); atkFill(); } })));
+}
+for (const id of ["atkA", "atkD", "atkN", "atkRatio", "atkHome"]) $(id).addEventListener("input", atkFill);
+$("atkHome").addEventListener("change", atkFill);
+for (const b of $("oppSide").children) b.onclick = () => { oppSide = b.dataset.s; atkFill(); };
+$("oppAdd").onclick = () => { const c = $("oppC").value, pledged = Math.max(0, Math.floor(+$("oppP").value || 0)), loss = Math.min(pledged, Math.max(0, Math.floor(+$("oppN").value || 0)));
+  if (!c || !pledged) return; if (c === $("atkA").value || c === $("atkD").value) { alert("Pick a third country to help."); return; }
+  opposers = opposers.filter((o) => o.c !== c).concat({ c, side: oppSide, pledged, loss }); $("oppP").value = 0; $("oppN").value = 0; atkFill(); };
+$("atkApply").onclick = () => { try { commit({ type: "attack", attacker: $("atkA").value, defender: $("atkD").value, committed: +$("atkN").value, attackerLoss: +$("atkLA").value, defenderLoss: +$("atkLD").value, attackerWins: $("atkWin").checked, homeland: $("atkHome").checked, ratio: +$("atkRatio").value, helpers: opposers, directive: atkDir || undefined }); atkDir = null; opposers = []; atkFill(); } catch (e) { alert(e.message); } };
+
+// ---------- resolutions ----------
+$("resAdd").onclick = () => { try { commit({ type: "resolution", n: +$("resN").value, title: $("resT").value }); $("resN").value = +$("resN").value + 1; $("resT").value = ""; } catch (e) { alert(e.message); } };
+function renderResolutions(st) {
+  const list = Object.values(st.resolutions).sort((a, b) => b.n - a.n);
+  $("resList").replaceChildren(...list.map((r) => {
+    const box = el("div", { className: "box" }, el("h2", { textContent: "Resolution " + r.n + (r.title ? ": " + r.title : "") + " (turn " + r.turn + ")" }),
+      el("div", { textContent: "Pledges: " + (r.pledges.map((p) => cname(p.c) + " " + amt(p.give)).join("; ") || "none") }));
+    if (r.vote) box.append(el("div", { className: "verdict " + (r.vote.passed ? "ok" : "bad"), textContent: (r.vote.passed ? "Passed" : "Did not pass") + ` · ${r.vote.yes} yes, ${r.vote.no} no` + (r.vote.vetoes.length ? " · vetoed by " + r.vote.vetoes.map(cname).join(", ") : "") + (r.vote.passed ? " · pledges collected" : "") }));
+    else {
+      const yes = el("input", { type: "number", min: 0, value: 0 }), no = el("input", { type: "number", min: 0, value: 0 });
+      const vetoes = VETO.filter((c) => game.config.countries[c]).map((c) => { const b = el("input", { type: "checkbox", value: c }); return el("label", {}, b, " " + cname(c)); });
+      box.append(el("div", { className: "row" }, el("label", {}, "Yes ", yes), el("label", {}, "No ", no)), el("div", { className: "row" }, el("span", { className: "hint", textContent: "Veto:" }), ...vetoes),
+        el("button", { className: "go", textContent: "Record vote", onclick: () => commit({ type: "vote", n: r.n, yes: +yes.value, no: +no.value, vetoes: vetoes.map((l) => l.firstChild).filter((b) => b.checked).map((b) => b.value) }) }));
+    }
+    return box;
+  }));
+}
+
+// ---------- log ----------
+function evText(ev) {
+  if (ev.slip) return describe(ev);
+  switch (ev.type) {
+    case "advance": return "Next phase";
+    case "rule": return "Ruling: " + (ev.success ? "success" : "fail") + (ev.military ? " (military)" : "") + (ev.ghg ? " · greenhouse gas " + (ev.ghg > 0 ? "+" : "") + ev.ghg : "") + (ev.outcome ? " — " + ev.outcome : "");
+    case "attack": return `${cname(ev.attacker)} attacks ${cname(ev.defender)}${ev.homeland ? " (homeland)" : ""}: attacker loses ${ev.attackerLoss}, defender loses ${ev.defenderLoss}, ${ev.attackerWins ? "attacker wins" : "defender holds"}${ev.opposers?.length ? "; opposing: " + ev.opposers.map((o) => cname(o.c) + " loses " + o.loss).join(", ") : ""}${ev.helpers?.length ? "; helpers: " + ev.helpers.map((o) => cname(o.c) + (o.side === "A" ? " (attacker side)" : " (defender side)") + " sends " + o.pledged + ", loses " + o.loss).join(", ") : ""}`;
+    case "cancelOffer": return "Trade offer " + ev.offer + " cancelled";
+    case "resolution": return "Resolution " + ev.n + " opened" + (ev.title ? ": " + ev.title : "");
+    case "vote": return "Vote on Resolution " + ev.n + `: ${ev.yes}–${ev.no}` + (ev.vetoes?.length ? ", veto " + ev.vetoes.join(", ") : "");
+    case "adjust": return "Correction to " + cname(ev.c) + ": " + Object.entries(ev.delta || {}).map(([k, n]) => (n > 0 ? "+" : "") + n + " " + LABEL[k]).join(", ") + " — " + ev.reason;
+    case "crisis": return cname(ev.c) + " put in crisis — " + ev.reason;
+    case "withdraw": return "Invading military has left " + cname(ev.c);
+    default: return ev.type;
+  }
+}
+function renderLog() {
+  const broken = Object.fromEntries(view.broken.map((b) => [b.id, b.error]));
+  const t = el("table", {}, el("tr", {}, ...["#", "Time", "Action", ""].map((h) => el("th", { className: "l", textContent: h }))));
+  for (const ev of [...game.events].reverse()) {
+    const undo = ev.voided ? el("span", { className: "hint", textContent: "undone" }) : el("button", { className: "light", textContent: "Undo", onclick: () => { if (confirm("Undo: " + evText(ev) + "?")) voidEvent(ev); } });
+    t.append(el("tr", { style: ev.voided ? "opacity:.45" : "" }, el("td", { className: "l", textContent: ev.id }), el("td", { className: "l", textContent: new Date(ev.time).toLocaleTimeString() }), el("td", { className: "l" }, evText(ev), broken[ev.id] ? el("div", { className: "verdict bad", textContent: "No longer applies: " + broken[ev.id] }) : null), el("td", { className: "l" }, undo)));
+  }
+  $("log").replaceChildren(t);
+}
+
+// ---------- setup ----------
+function renderSetup(st) {
+  for (const b of $("periodSel").children) b.classList.toggle("on", b.dataset.p === period);
+  if (!game.config.countries[$("adjC").value]) $("adjC").value = sorted()[0];
+  if (!$("adjFields").children.length) for (const k of ALL) $("adjFields").append(el("label", {}, chip(k), " ", el("input", { type: "number", id: "adj" + k, value: 0 })));
+  renderEmails();
+  $("cfgInfo").textContent = (game.config.app === "sun-country-weighting" ? "Loaded from the weighting app (" + (game.config.exported || "") + ")." : "Using Wu's Manpower and Land use numbers, with every engine at level 1. Unless Setup says otherwise, tradable resources start at 0 and turn 1 begins with production.") + " " + Object.keys(game.config.countries).length + " countries.";
+  const locked = st.turn > 0;
+  const S = engine.settings;
+  $("settings").replaceChildren(...Object.entries(SETTING_INFO).map(([k, [label, src]]) => {
+    let input;
+    if (typeof S[k] === "boolean") { input = el("input", { type: "checkbox", checked: S[k], disabled: locked }); input.onchange = () => setSetting(k, input.checked); }
+    else if (k === "ghgRemoveAt") { input = el("span", { className: "seg" }, ...[["PROD", "News and income"], ["MAINT", "Maintenance"], ["UPGRADE", "Spending"]].map(([v, t]) => el("button", { type: "button", className: S[k] === v ? "on" : "", textContent: t, disabled: locked, onclick: () => setSetting(k, v) }))); }
+    else { input = el("input", { type: "number", value: S[k], disabled: locked }); input.onchange = () => setSetting(k, Math.floor(+input.value)); }
+    return el("div", { className: "row" }, el("label", {}, input, " " + label), el("span", { className: src.startsWith("GAP") ? "gap" : "hint", textContent: src }));
+  }));
+}
+function setSetting(k, v) { game.config.settings = { ...(game.config.settings || {}), [k]: v }; engine = SunEngine.create(game.config); save(); render(); }
+for (const b of $("periodSel").children) b.onclick = () => { if (server) return; period = b.dataset.p; safeLocal.setItem("sun-dais-period", period); load(); clearScan(); render(); };
+$("adjApply").onclick = () => {
+  const delta = {}; for (const k of ALL) { const n = Math.floor(+$("adj" + k).value || 0); if (n) delta[k] = n; }
+  try { commit({ type: "adjust", c: $("adjC").value, delta, reason: $("adjWhy").value.trim() }); for (const k of ALL) $("adj" + k).value = 0; $("adjWhy").value = ""; } catch (e) { alert(e.message); }
+};
+$("crisisBtn").onclick = () => { const r = prompt("Reason for putting " + cname($("adjC").value) + " in crisis:"); if (r) try { commit({ type: "crisis", c: $("adjC").value, reason: r }); } catch (e) { alert(e.message); } };
+$("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(game, null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
+$("restore").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const g = JSON.parse(await f.text()); if (!g.config || !Array.isArray(g.events)) throw Error("That file isn't a saved SUN game.");
+    const from = g.config.period || period;
+    if (from !== period) {
+      if (server) throw Error("That file is for " + from + ", but this site holds " + period + ". Load it on the " + from + " site.");
+      if (!confirm("That file is " + from + "'s game. Switch to " + from + " and load it there?")) return;
+      period = from; safeLocal.setItem("sun-dais-period", period); load();
+    }
+    const test = SunEngine.create({ ...g.config, period }).replay(g.events);
+    const st = test.state;
+    if (!confirm("Load " + f.name + "?\n\n" + period + ", turn " + st.turn + ", " + (SunEngine.PHASE_LABEL[st.phase] || st.phase) + ", " + g.events.filter((x) => !x.voided).length + " actions." + (test.broken.length ? "\n\nWarning: " + test.broken.length + " action(s) in it no longer apply (for example, it was saved by an older version of the app)." : "") + "\n\nThis replaces the " + period + " game shown now.")) return;
+    game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render();
+  } catch (err) { alert(err.message); } e.target.value = "";
+};
+$("loadCfg").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (view.state.turn > 0) throw Error("The game has started. Start this class over first.");
+    const w = JSON.parse(await f.text()); if (!w.countries) throw Error("This isn't a weighting app export.");
+    for (const [c, x] of Object.entries(w.countries)) { if (!x.facts || !x.engineLevels) throw Error(c + " is missing facts or engine levels."); }
+    game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
+  } catch (err) { alert(err.message); } e.target.value = "";
+};
+$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { game.events = []; game.seq = 0; save(); clearScan(); render(); } };
+$("logout").onclick = async () => { try { await api("logout", {}); } catch {} safeSession.removeItem("sun-desk-token"); server.token = ""; needLogin(); };
+$("pwSave").onclick = async () => { try { const r = await api("password", { current: $("pwCur").value, next: $("pwNew").value }); if (!r.token) throw Error(r.error || "Not changed."); server.token = r.token; safeSession.setItem("sun-desk-token", r.token); $("pwNote").textContent = "Password changed. Other laptops must log in again."; $("pwCur").value = $("pwNew").value = ""; } catch (e) { $("pwNote").textContent = e.message; } };
+$("logCsv").onclick = async () => {
+  const r = await api("log"); const q = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const csv = ["time,action,detail", ...(r.log || []).map((x) => [x.time, x.action, JSON.stringify(x.detail || "")].map(q).join(","))].join("\n");
+  const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "sun-dais-" + period + "-action-log.csv" }); document.body.append(a); a.click(); a.remove();
+};
+
+const GUIDE_KEY = "sun-dais-guide-seen";
+// Step-by-step guide (Tillotson, Dec 9): opens the first time, and from the button in the top left corner.
+(function () {
+  const g = document.getElementById("guide"), open = () => { g.hidden = false; g.querySelector(".gclose").focus(); }, close = () => { g.hidden = true; safeLocal.setItem(GUIDE_KEY, "1"); };
+  document.getElementById("guideBtn").onclick = open;
+  g.querySelectorAll(".gclose").forEach((b) => b.onclick = close);
+  g.addEventListener("click", (e) => { if (e.target === g) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !g.hidden) close(); });
+  if (!safeLocal.getItem(GUIDE_KEY)) open();
+  if (!server) noSaveBanner("Warning: this page can't save in this browser window. The game is kept in memory only, so reloading or closing the page loses it. Press Backup often, or open sun-dais.html as a file in Chrome or Edge instead.");
+})();
+boot();
+</script>
+</body>
+</html>
