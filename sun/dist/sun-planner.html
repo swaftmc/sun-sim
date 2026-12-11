@@ -337,6 +337,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
       <h2>Directive <span class="hint">(optional, one per turn)</span></h2>
       <p class="hint">Any special move: a space mission, carbon capture, aid, a military action. Describe it and commit resources. The dais rules on it in Spending. Success: the resources are used up. Failure: you get half back.</p>
       <label><b>What do you want to do?</b><textarea id="dirSay" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:8px" maxlength="400" placeholder="Example: Launch a weather satellite with Japan to warn farmers about droughts."></textarea></label>
+      <details id="atkOrder" class="card" style="margin:10px 0;padding:8px 12px">
+        <summary><b>⚔ Attack order on the map</b> <span class="hint">(optional: pick one of your battalions and a province to take)</span></summary>
+        <p class="hint" id="atkOrderHint">Click your battalion's province, then the province you want to take.</p>
+        <div id="dirMap"></div>
+        <div class="row" id="atkOrderRow"></div>
+      </details>
       <h3>Teaming up with <span class="hint">(optional, click to add or remove)</span></h3>
       <div class="cgrid" id="dirPick"></div>
       <h3>Resources I commit</h3>
@@ -4375,7 +4381,32 @@ function renderUpgrade() {
 let autoPay = true;
 function upgCost(from, to) { let c = 0; for (let l = from + 1; l <= to; l++) c += l * l; return c; }
 
+// Attack order (Dec 11): a directive that names a battalion and a province. It goes in the directive text, so it
+// works over the Form too, and the dais lines the fight up on its map from it.
+const milNow = () => board()?.mil || { o: {}, u: [] };
+const unitsNow = () => (milNow().u || []).map((u) => Array.isArray(u) ? { c: u[0], prov: u[1], n: u[2], type: u[3] || "inf" } : u);
+const provOwner = (id) => milNow().o?.[id] || String(id).split("-")[0];
+const provLabel = (id) => { const p = SunMap.prov(id); return p ? (p.name || id) + " (" + id + ")" : id; };
+const ATK_RE = /^\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)\]\s*/;
+function renderAttackOrder() {
+  if (typeof SUN_PROVINCES === "undefined" || !$("dirMap")) { $("atkOrder").hidden = true; return; }
+  const mine = unitsNow().filter((u) => u.c === st.country), o = ui.atk || (ui.atk = {});
+  $("atkOrderHint").textContent = !mine.length ? "You have no battalions on the map yet. The dais places them from your Military." : !o.from ? "Click the province where your battalion stands." : !o.to ? "Now click the province you want to take." : "Ready. Press Use this order to put it in your directive.";
+  if (!$("atkOrder").open) return;
+  SunMap.draw($("dirMap"), { codes: roster(), mine: st.country, nameOf, label: (c) => c, provinces: true, mil: milNow(), selProv: o.from, targetProv: o.to,
+    unitCls: (u) => u.c === st.country ? "" : "foe",
+    onProv: (p, own) => { if (own === st.country && mine.some((u) => u.prov === p.id)) { o.from = p.id; o.to = null; } else if (o.from && own !== st.country) o.to = p.id; renderAttackOrder(); } });
+  const u = o.from && mine.find((x) => x.prov === o.from), D = n($("dirGiveD")?.value);
+  $("atkOrderRow").replaceChildren(...(u && o.to ? [el("span", { textContent: "Attack " + provLabel(o.to) + " (" + nameOf(provOwner(o.to)) + ") from " + provLabel(o.from) + " with " + Math.min(u.n, D || u.n) + " Military." }),
+    el("button", { className: "btn primary", type: "button", textContent: "Use this order", onclick: () => {
+      const k = Math.min(u.n, D || u.n), say = $("dirSay").value.replace(ATK_RE, "");
+      $("dirSay").value = "[ATTACK " + o.to + " from " + o.from + " with " + k + "] " + (say || "Military action to take " + provLabel(o.to) + ".");
+      const i = $("dirGiveD"); if (i && !n(i.value)) { i.value = k; i.dispatchEvent(new Event("input", { bubbles: true })); }
+      refresh(); toast("Attack order added to your directive. Commit the Military you send."); } }),
+    el("button", { className: "btn", type: "button", textContent: "Clear", onclick: () => { ui.atk = {}; $("dirSay").value = $("dirSay").value.replace(ATK_RE, ""); renderAttackOrder(); refresh(); } })] : []));
+}
 function renderDirective() {
+  renderAttackOrder();
   countryGrid($("dirPick"), (c) => ui.dirWith.has(c), (c) => { ui.dirWith.has(c) ? ui.dirWith.delete(c) : ui.dirWith.add(c); renderDirective(); refresh(); }, st.country);
   const p = project(); for (const k of TRADABLE) $("dirHave" + k).textContent = p ? "you'll have " + p.afterMaint[k] : "";
 }
@@ -4486,6 +4517,7 @@ $("addBtn").onclick = () => {
 };
 document.querySelector("main").addEventListener("input", (e) => { if (e.target.closest("#pane-UPG")) autoPay = false; refresh(); if (e.target.closest("#pane-TRD")) {} });
 
+$("atkOrder").addEventListener("toggle", renderAttackOrder);
 // ---------- world ----------
 const MAP_BY = [["plain", "Map"], ["status", "Status"], ...TRADABLE.map((k) => [k, LABEL[k].split(" ")[0]])];
 function renderWorld() {
@@ -4494,12 +4526,13 @@ function renderWorld() {
   const max = by === "status" ? 0 : Math.max(1, ...codes.map((c) => countryNow(c)?.hold[by] || 0));
   const partners = new Set(thisTurn().filter((i) => i.kind === "TRD").map((i) => i.d.to));
   const fill = by === "plain" ? null : (c) => { const x = countryNow(c); if (by !== "status") return SunMap.scale(x?.hold[by] || 0, max); if (c === st.country) return "#ffd23f"; if (x?.crisis) return "#ff8f7a"; if (partners.has(c)) return "#4fd1c5"; return SunMap.LAND; };
-  SunMap.draw($("map"), { codes, fill, mine: st.country, selected: ui.mapSel, edits: st.map || null, nameOf, label: (c) => c, title: (c) => nameOf(c) + " · " + playerOf(c) + (countryNow(c)?.crisis ? "\nIn crisis" : ""), onPick: (c) => { ui.mapSel = c; renderWorld(); } });
+  SunMap.draw($("map"), { codes, fill, mine: st.country, selected: ui.mapSel, edits: st.map || null, nameOf, label: (c) => c, title: (c) => nameOf(c) + " · " + playerOf(c) + (countryNow(c)?.crisis ? "\nIn crisis" : ""), onPick: (c) => { ui.mapSel = c; renderWorld(); }, provinces: true, mil: milNow(), unitCls: (u) => u.c === st.country ? "" : "foe" });
   $("mapLegend").replaceChildren(...(by === "plain" ? [el("span", { textContent: "Scroll to zoom, drag to move. Your country has a gold border. Striped = held by another country. Markers come from the dais." })] : by === "status" ? [["#ffd23f", "You"], ["#4fd1c5", "Trading with you"], ["#ff8f7a", "In crisis"], [SunMap.LAND, "Other delegations"]].map(([col, t]) => el("span", {}, el("i", { style: "background:" + col }), t)) : [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[by])]));
   const s = ui.mapSel, x = s && countryNow(s);
   $("mapInfo").replaceChildren(...(x ?  [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
     ...(x.crisis ? [el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis })] : []),
     el("table", { className: "tbl infotbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n num", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
+    ...milLines(s),
     s !== st.country ? el("button", { className: "btn primary", style: "margin-top:10px;width:100%", type: "button", textContent: "Trade with " + nameOf(s), onclick: () => { ui.to = s; showTab("TRD"); } }) : el("p", { className: "hint", textContent: "That's you." })]
     : [el("p", { className: "hint", textContent: "Click a country on the map to see its resources." })]));
   const t = $("worldTbl");
@@ -4510,6 +4543,12 @@ function renderWorld() {
   t.append(body);
 }
 
+function milLines(c) {
+  if (typeof SUN_PROVINCES === "undefined") return [];
+  const provs = SUN_PROVINCES.provinces, held = provs.filter((p) => provOwner(p.id) === c), lost = provs.filter((p) => p.c === c && provOwner(p.id) !== c);
+  const us = unitsNow().filter((u) => u.c === c), on = us.reduce((t, u) => t + u.n, 0);
+  return [el("div", { className: "hint", style: "margin-top:8px", textContent: held.length + " province(s) held" + (lost.length ? ", " + lost.length + " lost to others" : "") + " · " + (on ? on + " Military on the map in " + us.length + " battalion(s)" : "no battalions on the map") })];
+}
 // ---------- tabs ----------
 const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"]];
 function showTab(id) {

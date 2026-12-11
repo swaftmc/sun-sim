@@ -324,6 +324,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         <div class="box" id="atkBox">
           <h2>Military attack</h2>
           <div class="verdict info" id="atkDirNote" hidden></div>
+          <div class="verdict info" id="atkMapNote" hidden></div>
           <div class="row"><label>Attacker <span class="pick" id="atkA"></span></label> <label>Defender <span class="pick" id="atkD"></span></label></div>
           <div class="row"><label>Attacking tokens <input type="number" id="atkN" min="0" value="0"></label> <label><input type="checkbox" id="atkHome" checked> Homeland</label></div>
           <div class="row"><label>Attacking tokens per defending token knocked out <input type="number" id="atkRatio" min="1" step="0.5" value="1.5"></label> <span class="hint">1.5 is Note 84's ⅔ rule. Raise it to make attacks harder.</span></div>
@@ -2170,7 +2171,11 @@ function renderMap(st) {
     onMarker: mapMode === "marker" ? (m) => { mapSel = m.id; markerType = m.type; renderMap(view.state); } : null,
     dragMarkers: mapMode === "marker", onMarkerMove: (m, x, y) => mapChange(() => { m.x = x; m.y = y; }),
     onArea: mapMode === "area" ? (a) => { mapSel = a.id; mapDraft = []; renderMap(view.state); } : null,
-    draft: mapMode === "area" ? mapDraft : null });
+    draft: mapMode === "area" ? mapDraft : null,
+    provinces: true, mil: { o: st.provOwner, u: st.units }, mine: null,
+    onProv: mapMode === "troops" ? (p, own) => troopProv(p, own) : null, selProv: mapMode === "troops" ? troopSel.prov : null,
+    targetProv: mapMode === "troops" ? troopSel.target : null, selUnit: mapMode === "troops" ? troopSel.unit : null,
+    onUnit: mapMode === "troops" ? (u) => { troopSel = { unit: u.id }; renderMap(view.state); } : null });
   // In area mode, clicks on countries add points too.
   if (mapMode === "area" || mapMode === "marker") $("map").querySelectorAll(".ctry").forEach((g) => g.style.pointerEvents = "none");
   $("mapLegend").replaceChildren(...(max ? [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[mapBy])]
@@ -2425,9 +2430,9 @@ function mapChange(fn) {
   mapUndo.push(JSON.stringify(mapEdits())); if (mapUndo.length > 40) mapUndo.shift();
   fn(mapEdits()); game.config.map.ver = (game.config.map.ver || 0) + 1; save(); render();
 }
-const MAP_MODES = [["view", "View"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
+const MAP_MODES = [["view", "View"], ["troops", "Troops"], ["region", "Edit regions"], ["marker", "Add markers"], ["area", "Draw areas"]];
 function renderMapTools() {
-  $("mapMode").replaceChildren(...MAP_MODES.map(([v, t]) => el("button", { type: "button", className: mapMode === v ? "on" : "", textContent: t, onclick: () => { mapMode = v; mapSel = null; mapDraft = []; renderMap(view.state); } })));
+  $("mapMode").replaceChildren(...MAP_MODES.map(([v, t]) => el("button", { type: "button", className: mapMode === v ? "on" : "", textContent: t, onclick: () => { mapMode = v; mapSel = null; mapDraft = []; troopSel = {}; renderMap(view.state); } })));
   $("mapUndo").disabled = !mapUndo.length;
 }
 $("mapUndo").onclick = () => { const prev = mapUndo.pop(); if (!prev) return; game.config.map = JSON.parse(prev); save(); render(); };
@@ -2435,9 +2440,75 @@ function countryButtons(cur, onPick, allowNone) {
   return el("div", { className: "minigrid" }, ...(allowNone ? [el("button", { type: "button", className: !cur ? "on" : "", textContent: "Nobody", onclick: () => onPick("") })] : []),
     ...sorted().map((c) => el("button", { type: "button", className: cur === c ? "on" : "", title: cname(c), onclick: () => onPick(c) }, SunCodes.flagEl(c), " " + c)));
 }
+// ---------- troops on the map (Dec 11): infantry battalions in provinces; attacks take provinces ----------
+let troopSel = {}; // { prov } a province picked, { unit } a battalion picked, { unit, target } an attack lined up
+const provHome = (id) => String(id).split("-")[0];
+const provName = (id) => { const p = SunMap.prov(id); return p ? (p.name || id) + " (" + id + ")" : id; };
+const freeMil = (st, c) => st.countries[c].hold.D - st.units.filter((u) => u.c === c).reduce((t, u) => t + u.n, 0);
+const tryCommit = (ev) => { try { commit(ev); return true; } catch (e) { alert(e.message); return false; } };
+function troopProv(p, own) {
+  const st = view.state, u = troopSel.unit && st.units.find((v) => v.id === troopSel.unit);
+  if (u && own === u.c) { // move there
+    const n = troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined;
+    if (tryCommit({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return;
+  }
+  if (u && own !== u.c) { troopSel = { unit: u.id, target: p.id }; renderMap(st); return; }
+  troopSel = { prov: p.id }; renderMap(st);
+}
+function lineUpAttack(u, target) {
+  const st = view.state, own = engine.ownerOf(st, target);
+  atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = u.n;
+  $("atkHome").checked = provHome(target) === own; atkMap = { units: [u.id], toProv: target };
+  showTab("dir"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
+}
+function renderTroopSide(st, box, H) {
+  const hint = (t) => el("p", { className: "hint", textContent: t });
+  if (typeof SUN_PROVINCES === "undefined") { box.replaceChildren(H("Troops"), hint("Province data is missing from this page.")); return; }
+  const u = troopSel.unit && st.units.find((v) => v.id === troopSel.unit);
+  if (u && troopSel.target) {
+    const own = engine.ownerOf(st, troopSel.target), from = SunMap.prov(u.prov), near = from?.n?.includes(troopSel.target);
+    box.replaceChildren(H("Attack " + provName(troopSel.target)), hint(cname(u.c) + "'s battalion of " + u.n + " in " + provName(u.prov) + " attacks " + cname(own) + "." + (near ? "" : " These provinces don't share a border; that's your call.")),
+      hint("Defenders in that province: " + (st.units.filter((v) => v.prov === troopSel.target && v.c === own).reduce((t, v) => t + v.n, 0) || "none on the map") + ". " + cname(own) + " holds " + st.countries[own].hold.D + " Military in all."),
+      el("div", { className: "row" }, el("button", { className: "go", type: "button", textContent: "Fight it out in the attack box ▸", onclick: () => lineUpAttack(u, troopSel.target) }),
+        el("button", { className: "light", type: "button", textContent: "Cancel", onclick: () => { troopSel = { unit: u.id }; renderMap(st); } })));
+    return;
+  }
+  if (u) {
+    const nIn = el("input", { type: "number", min: 1, max: u.n, value: troopSel.moveN || u.n, style: "width:70px", oninput: () => { troopSel.moveN = Math.max(1, Math.min(u.n, Math.floor(+nIn.value || u.n))); } });
+    box.replaceChildren(H("Infantry · " + cname(u.c)), el("p", {}, el("b", { textContent: u.n + " Military" }), " in " + provName(u.prov)),
+      hint("Click one of " + cname(u.c) + "'s provinces to move there. Click someone else's province to line up an attack."),
+      el("label", {}, "Move how many ", nIn),
+      el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Take off the map", title: "The Military stays in holdings", onclick: () => { if (tryCommit({ type: "disband", unit: u.id })) troopSel = {}; } }),
+        el("button", { className: "light", type: "button", textContent: "Done", onclick: () => { troopSel = {}; renderMap(st); } })));
+    return;
+  }
+  if (troopSel.prov) {
+    const id = troopSel.prov, own = engine.ownerOf(st, id), here = st.units.filter((v) => v.prov === id), free = freeMil(st, own);
+    const nIn = el("input", { type: "number", min: 1, max: Math.max(1, free), value: Math.min(free, 3) || 1, style: "width:70px" });
+    box.replaceChildren(H(provName(id)), el("p", {}, "Held by ", SunCodes.flagEl(own), " " + cname(own) + (own !== provHome(id) ? " (taken from " + cname(provHome(id)) + ")" : "")),
+      el("p", { className: "hint", textContent: here.length ? "Here: " + here.map((v) => cname(v.c) + " " + v.n).join(", ") : "No battalions here." }),
+      el("h3", { textContent: "Deploy infantry" }), hint(cname(own) + " has " + free + " Military not on the map yet."),
+      el("div", { className: "row" }, nIn, el("button", { className: "go", type: "button", textContent: "Deploy", disabled: free < 1, onclick: () => tryCommit({ type: "deploy", c: own, prov: id, n: Math.floor(+nIn.value || 0) }) }),
+        el("button", { className: "light", type: "button", textContent: "Fill every province", title: "Spread the rest of " + cname(own) + "'s Military over its provinces", disabled: free < 1, onclick: () => spreadTroops(own) })),
+      el("h3", { textContent: "Held by (dais ruling)" }), countryButtons(own, (c) => { if (c) tryCommit({ type: "setOwner", prov: id, c }); }, false));
+    return;
+  }
+  const n = st.units.length, taken = Object.keys(st.provOwner).length;
+  box.replaceChildren(H("Troops"), hint("Each country's Military can stand on the map as infantry battalions. Click a province to deploy troops or rule who holds it. Click a battalion, then a province: one of its own to move, an enemy one to attack."),
+    hint(n + " battalion(s) on the map, " + taken + " province(s) taken."),
+    el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Deploy everyone's Military", title: "Spread each country's Military not yet on the map over its provinces, capital first", onclick: () => { batching = true; try { for (const c of sorted()) if (freeMil(view.state, c) > 0) spreadTroops(c); } finally { batching = false; render(); } } })));
+}
+function spreadTroops(c) {
+  const st = view.state, mine = SUN_PROVINCES.provinces.filter((p) => engine.ownerOf(st, p.id) === c).sort((a, b) => (b.cap ? 1 : 0) - (a.cap ? 1 : 0));
+  let free = freeMil(st, c); if (!mine.length || free < 1) return;
+  const k = Math.min(mine.length, Math.max(1, Math.ceil(free / 3))); // battalions of about 3
+  batchCommits(mine.slice(0, k).map((p, i) => { const n = Math.floor(free / (k - i)); free -= n; return { type: "deploy", c, prov: p.id, n }; }).filter((e) => e.n > 0));
+}
+function batchCommits(evs) { const was = batching; batching = true; try { for (const ev of evs) if (!tryCommit(ev)) break; } finally { batching = was; if (!was) render(); } }
 function renderMapSide(st) {
   const box = $("mapSide"), E = mapEdits();
   const H = (t) => el("h2", { textContent: t });
+  if (mapMode === "troops") { renderTroopSide(st, box, H); return; }
   if (mapMode === "view") {
     box.replaceChildren(H("Map"), el("p", { className: "hint", textContent: "Scroll to zoom and drag to move around. Hover a country to see its numbers. To change the map, pick Edit regions, Add markers or Draw areas above." }),
       el("p", { className: "hint", textContent: (E.markers.length + " marker(s), " + E.areas.length + " area(s), " + Object.keys(E.regions).length + " edited region(s).") }));
@@ -2563,7 +2634,7 @@ function renderDirectives(st) {
       const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
       const mil = el("input", { type: "checkbox" });
       const ghg = el("input", { type: "number", value: 0, title: "For example −20 for a carbon capture directive" });
-      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
+      const attackBtn = el("button", { className: "light", textContent: "Record as attack ▸", title: "This directive is an attack: fight it out below with the Military it committed", onclick: () => { atkDir = d.id; $("atkA").value = d.c; $("atkN").value = Object.values(d.commit).reduce((t, a) => t + ((a || {}).D || 0), 0); mapOrder(d); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" }); } });
       box.append(el("div", { className: "row" }, attackBtn, el("button", { className: "light", textContent: "Copy for AI judge", onclick: (ev) => { const text = judgePacket(d, st); navigator.clipboard.writeText(text).then(() => { ev.target.textContent = "Copied ✓"; }, () => { const ta = el("textarea", { rows: 8, readOnly: true, value: text, style: "width:100%" }); ev.target.after(ta); ta.select(); ev.target.textContent = "Press Ctrl+C to copy the highlighted text"; }); } }), el("label", {}, mil, " Military action")),
         el("div", { className: "row" }, outcome),
         el("div", { className: "row" }, el("label", {}, "Greenhouse gas change if it succeeds ", ghg), el("span", { className: "hint", textContent: "e.g. −20 for carbon capture" })),
@@ -2574,6 +2645,14 @@ function renderDirectives(st) {
   for (const id of ["atkA", "atkD", "oppC"]) if (!game.config.countries[$(id).value]) $(id).value = sorted()[0];
   atkFill();
 }
+// A Planner's attack order rides at the start of the directive text: "[ATTACK RUS-2 from USA-1 with 4] …".
+function mapOrder(d) {
+  const m = /\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)\]/.exec(d.say || d.text || ""); if (!m) return;
+  const st = view.state, own = engine.ownerOf(st, m[1]), u = st.units.find((v) => v.c === d.c && v.prov === m[2]);
+  $("atkD").value = own; $("atkHome").checked = provHome(m[1]) === own;
+  atkMap = { units: u ? [u.id] : [], toProv: m[1] };
+}
+let atkMap = null; // { units, toProv } when the attack was lined up on the map
 let atkDir = null; // directive this attack resolves (Dec 10 fix: no double-counted Military)
 let opposers = [], oppSide = "D"; // helpers on either side (Tillotson, Dec 10)
 function atkFill() {
@@ -2581,6 +2660,9 @@ function atkFill() {
   if (atkDir && (!st.directives[atkDir] || st.directives[atkDir].ruling)) atkDir = null;
   const dd = atkDir ? st.directives[atkDir] : null;
   if (dd) $("atkA").value = dd.c;
+  if (atkMap && engine.ownerOf(st, atkMap.toProv) !== $("atkD").value) atkMap = null;
+  $("atkMapNote").hidden = !atkMap;
+  if (atkMap) $("atkMapNote").replaceChildren("On the map: the battalion attacks " + provName(atkMap.toProv) + ". If the attacker wins, it takes that province and survivors move in. ", el("button", { className: "light", type: "button", textContent: "Not a map attack", onclick: () => { atkMap = null; atkFill(); } }));
   $("atkDirNote").hidden = !dd;
   const ddD = dd ? Object.values(dd.commit).reduce((t, a) => t + ((a || {}).D || 0), 0) : 0;
   if (dd) $("atkDirNote").replaceChildren("Resolving " + cname(dd.c) + (dd.partners.length ? " and " + dd.partners.map(cname).join(", ") : "") + "'s special directive: " + ddD + " Military committed in all" + (dd.partners.length ? " (every partner's Military fights; survivors go back in proportion)" : "") + ". ", el("button", { className: "light", type: "button", textContent: "Not a directive attack", onclick: () => { atkDir = null; atkFill(); } }));
@@ -2602,7 +2684,7 @@ for (const b of $("oppSide").children) b.onclick = () => { oppSide = b.dataset.s
 $("oppAdd").onclick = () => { const c = $("oppC").value, pledged = Math.max(0, Math.floor(+$("oppP").value || 0)), loss = Math.min(pledged, Math.max(0, Math.floor(+$("oppN").value || 0)));
   if (!c || !pledged) return; if (c === $("atkA").value || c === $("atkD").value) { alert("Pick a third country to help."); return; }
   opposers = opposers.filter((o) => o.c !== c).concat({ c, side: oppSide, pledged, loss }); $("oppP").value = 0; $("oppN").value = 0; atkFill(); };
-$("atkApply").onclick = () => { try { commit({ type: "attack", attacker: $("atkA").value, defender: $("atkD").value, committed: +$("atkN").value, attackerLoss: +$("atkLA").value, defenderLoss: +$("atkLD").value, attackerWins: $("atkWin").checked, homeland: $("atkHome").checked, ratio: +$("atkRatio").value, helpers: opposers, directive: atkDir || undefined }); atkDir = null; opposers = []; atkFill(); } catch (e) { alert(e.message); } };
+$("atkApply").onclick = () => { try { commit({ type: "attack", attacker: $("atkA").value, defender: $("atkD").value, committed: +$("atkN").value, attackerLoss: +$("atkLA").value, defenderLoss: +$("atkLD").value, attackerWins: $("atkWin").checked, homeland: $("atkHome").checked, ratio: +$("atkRatio").value, helpers: opposers, directive: atkDir || undefined, ...(atkMap || {}) }); atkDir = null; atkMap = null; troopSel = {}; opposers = []; atkFill(); } catch (e) { alert(e.message); } };
 
 // ---------- resolutions ----------
 $("resAdd").onclick = () => { try { commit({ type: "resolution", n: +$("resN").value, title: $("resT").value }); $("resN").value = +$("resN").value + 1; $("resT").value = ""; } catch (e) { alert(e.message); } };
@@ -2628,7 +2710,11 @@ function evText(ev) {
   switch (ev.type) {
     case "advance": return "Next phase";
     case "rule": return "Ruling: " + (ev.success ? "success" : "fail") + (ev.military ? " (military)" : "") + (ev.ghg ? " · greenhouse gas " + (ev.ghg > 0 ? "+" : "") + ev.ghg : "") + (ev.outcome ? " — " + ev.outcome : "");
-    case "attack": return `${cname(ev.attacker)} attacks ${cname(ev.defender)}${ev.homeland ? " (homeland)" : ""}: attacker loses ${ev.attackerLoss}, defender loses ${ev.defenderLoss}, ${ev.attackerWins ? "attacker wins" : "defender holds"}${ev.opposers?.length ? "; opposing: " + ev.opposers.map((o) => cname(o.c) + " loses " + o.loss).join(", ") : ""}${ev.helpers?.length ? "; helpers: " + ev.helpers.map((o) => cname(o.c) + (o.side === "A" ? " (attacker side)" : " (defender side)") + " sends " + o.pledged + ", loses " + o.loss).join(", ") : ""}`;
+    case "deploy": return `${cname(ev.c)} deploys ${ev.n} infantry in ${ev.prov}`;
+    case "move": return `Battalion ${ev.unit} moves to ${ev.to}${ev.n ? " (" + ev.n + ")" : ""}`;
+    case "disband": return `Battalion ${ev.unit} taken off the map`;
+    case "setOwner": return `${ev.prov} is now held by ${cname(ev.c)}`;
+    case "attack": return `${cname(ev.attacker)} attacks ${cname(ev.defender)}${ev.toProv ? " at " + ev.toProv : ""}${ev.homeland ? " (homeland)" : ""}: attacker loses ${ev.attackerLoss}, defender loses ${ev.defenderLoss}, ${ev.attackerWins ? "attacker wins" : "defender holds"}${ev.opposers?.length ? "; opposing: " + ev.opposers.map((o) => cname(o.c) + " loses " + o.loss).join(", ") : ""}${ev.helpers?.length ? "; helpers: " + ev.helpers.map((o) => cname(o.c) + (o.side === "A" ? " (attacker side)" : " (defender side)") + " sends " + o.pledged + ", loses " + o.loss).join(", ") : ""}`;
     case "cancelOffer": return "Trade offer " + ev.offer + " cancelled";
     case "resolution": return "Resolution " + ev.n + " opened" + (ev.title ? ": " + ev.title : "");
     case "vote": return "Vote on Resolution " + ev.n + `: ${ev.yes}–${ev.no}` + (ev.vetoes?.length ? ", veto " + ev.vetoes.join(", ") : "");

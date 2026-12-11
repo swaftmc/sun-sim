@@ -160,6 +160,12 @@
       <h2>Directive <span class="hint">(optional, one per turn)</span></h2>
       <p class="hint">Any special move: a space mission, carbon capture, aid, a military action. Describe it and commit resources. The dais rules on it in Spending. Success: the resources are used up. Failure: you get half back.</p>
       <label><b>What do you want to do?</b><textarea id="dirSay" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:8px" maxlength="400" placeholder="Example: Launch a weather satellite with Japan to warn farmers about droughts."></textarea></label>
+      <details id="atkOrder" class="card" style="margin:10px 0;padding:8px 12px">
+        <summary><b>⚔ Attack order on the map</b> <span class="hint">(optional: pick one of your battalions and a province to take)</span></summary>
+        <p class="hint" id="atkOrderHint">Click your battalion's province, then the province you want to take.</p>
+        <div id="dirMap"></div>
+        <div class="row" id="atkOrderRow"></div>
+      </details>
       <h3>Teaming up with <span class="hint">(optional, click to add or remove)</span></h3>
       <div class="cgrid" id="dirPick"></div>
       <h3>Resources I commit</h3>
