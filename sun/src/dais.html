@@ -189,6 +189,21 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
     <div id="log"></div>
   </section>
 
+  <section class="pane" id="p-notes" hidden>
+    <div class="grid2">
+      <div class="box">
+        <h2>Add a note</h2>
+        <p class="hint">Rulings, reminders, what an AI judge said, anything to remember. Notes are saved in the game file (JSON) and stay with the turn they were written in.</p>
+        <textarea id="noteIn" rows="5" style="width:100%" placeholder="Example: Russia's invasion of Israel waits for a ruling next class."></textarea>
+        <div class="row"><span class="seg" id="noteBy" data-v="dais"><button type="button" data-b="dais" class="on">From me</button><button type="button" data-b="ai">From AI</button></span> <label>About <span class="pick" id="noteC"></span></label> <button class="go" id="noteAdd" type="button">Add note</button></div>
+      </div>
+      <div>
+        <div class="row"><h2 style="margin:0">Notes</h2> <span class="grow"></span> <span class="seg" id="noteFilter"></span></div>
+        <div id="noteList"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="pane" id="p-setup" hidden>
     <div class="grid2">
       <div>
@@ -266,6 +281,12 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <h2>Turn and phase</h2>
           <p class="hint">Put the game at a turn and phase, for example when class already played part of a turn. This doesn't run income or maintenance; fix numbers with Correction. New games start at turn 1, Spending.</p>
           <div class="row"><label>Turn <input type="number" id="jumpTurn" min="1" value="1"></label> <span class="seg" id="jumpPhase" data-v="SPEND"><button type="button" data-p="NEWS">News &amp; income</button><button type="button" data-p="TRADE">Trading</button><button type="button" data-p="SPEND" class="on">Spending</button></span> <button class="go" id="jumpBtn" type="button">Set</button></div>
+        </div>
+        <div class="box">
+          <h2>Start from a turn code</h2>
+          <p class="hint">Paste a turn code (old SUN1 or new JSON) to set every country's numbers, levels, crisis and greenhouse gas to what it says. Use it to carry on a game played on another dais. It's one step in the log, so Undo takes it back.</p>
+          <textarea id="importIn" rows="3" style="width:100%" placeholder="SUN1|STATE|P2|1|SPEND|… or SUN2:…"></textarea>
+          <div class="row"><button class="go" id="importBtn" type="button">Load these numbers</button> <span class="hint" id="importNote"></span></div>
         </div>
         <div class="box"><button class="danger" id="resetGame">Start this class over</button></div>
       </div>

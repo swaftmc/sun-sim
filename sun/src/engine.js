@@ -489,6 +489,21 @@
           st.notes.push("The dais set the game to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
           break;
         }
+        case "importState": { // dais: start from a turn code (e.g. a game played before this dais). Sets numbers as they were.
+          need(ev.turn >= 0 && ev.turn <= S.turns && PHASES.includes(ev.phase), "That turn code has no valid turn and phase.");
+          st.turn = ev.turn; st.phase = ev.phase; st.offers = {};
+          if (ev.ghg != null) st.ghg = ev.ghg;
+          for (const [c, row] of Object.entries(ev.countries || {})) {
+            if (!st.countries[c]) continue; const x = st.countries[c];
+            for (const k of ALL) if (row.hold && row.hold[k] != null) x.hold[k] = Math.max(0, Math.floor(row.hold[k]));
+            for (const k of Object.keys(ENGINES)) if (row.lvl && row.lvl[k] != null) x.levels[k] = row.lvl[k];
+            Object.assign(x, { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+            if (row.crisisUntil > 0) { x.crisis = 1; x.crisisFrom = Math.min(st.turn, row.crisisUntil); x.crisisUntil = row.crisisUntil; x.causes = { [ev.cause || "maint"]: true }; x.crisisLog.push({ turn: st.turn, why: "carried over from the loaded turn code", cause: ev.cause || "maint" }); }
+            else if (x.crisis) { x.crisis = 0; x.causes = {}; }
+          }
+          st.notes.push("The dais loaded the numbers from " + (ev.label || "a turn code") + ": turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
+          break;
+        }
         case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
         case "crisis": enterCrisis(st, ev.c, ev.reason || "dais ruling", "dais"); break;
         case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }

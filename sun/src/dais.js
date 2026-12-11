@@ -124,7 +124,8 @@ const cname = (c) => game.config.countries[c]?.name || c;
 const sorted = () => Object.keys(game.config.countries).sort((a, b) => cname(a).localeCompare(cname(b)));
 const amt = (o) => SunEngine.amountsText(o || {});
 const chip = (k, text) => el("span", { className: "rc r-" + k, textContent: text || LABEL[k] });
-for (const id of ["atkA", "atkD", "adjC", "oppC"]) makePick(id);
+for (const id of ["atkA", "atkD", "adjC", "oppC", "noteC"]) makePick(id);
+$("noteC").value = "";
 // ---------- small helpers ----------
 function verdict(kind, text) { toast(text, kind === "bad"); }
 function clearScan() {}
@@ -142,7 +143,7 @@ function describe(ev) {
 }
 const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
 // ---------- tabs ----------
-const TABS = [["inbox", "Inbox"], ["board", "Map & numbers"], ["status", "Turn status"], ["dir", "Directives & military"], ["res", "Resolutions"], ["log", "Log"], ["setup", "Setup"]];
+const TABS = [["inbox", "Inbox"], ["board", "Map & numbers"], ["status", "Turn status"], ["dir", "Directives & military"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
 let tab = "inbox";
 function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "board") renderMap(view.state); }
 for (const [id, label] of TABS) $("tabs").append(el("button", { type: "button", role: "tab", textContent: label, onclick: () => showTab(id) }));
@@ -158,6 +159,7 @@ function nextPhase() {
   if (st.phase === "SPEND") { const open = Object.values(st.directives).filter((d) => !d.ruling).length; if (open) warn = "\n\n" + open + " directive(s) still have no ruling. Their resources stay held."; }
   if (!confirm("Ready to " + nextLabel + "?" + warn)) return;
   try { commit({ type: "advance" }); } catch (e) { alert(e.message); return; }
+  snapshot("phase change");
   if (autoApply()) { const n = applyReady(); if (n) toast("Moved on, and applied " + n + " code(s) that were waiting for this phase."); }
 }
 $("next").onclick = nextPhase;
@@ -225,7 +227,7 @@ function render() {
   $("codeBtn").classList.toggle("stale", stale); $("codeBtn").textContent = stale ? "● Copy new turn code" : "Turn code copied ✓";
   const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
   $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { className: "grow", textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a trade with ${cname(o.c)} that doesn't match.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
-  renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderSetup(st);
+  renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderNotes(st); renderSetup(st);
   if (liveOn()) liveBroadcast(false);
 }
 
@@ -1024,3 +1026,51 @@ const GUIDE_KEY = "sun-dais-guide-seen";
   if (!server) noSaveBanner("Warning: this page can't save in this browser window. The game is kept in memory only, so reloading or closing the page loses it. Use Setup → Save game file often, or open sun-dais.html as a file in Chrome or Edge instead.");
 })();
 boot();
+
+
+// ---------- history snapshots (Dec 11) ----------
+// The log already holds every action from the start; these are the numbers at each phase change, so the game file
+// shows the whole game at a glance even without replaying it.
+function snapshot(why) {
+  const st = engine.replay(game.events).state;
+  (game.history ||= []).push({ turn: st.turn, phase: st.phase, ghg: st.ghg, at: new Date().toISOString(), why, code: engine.stateCode(st) });
+  save();
+}
+
+// ---------- start from a turn code ----------
+$("importBtn").onclick = () => {
+  let b; try { b = SunCodes.parseState($("importIn").value); } catch (e) { $("importNote").textContent = e.message; return; }
+  if (b.period && b.period !== period && !confirm("That code is for " + b.period + " but this dais is on " + period + ". Load it anyway?")) return;
+  const countries = {}; let missing = 0;
+  for (const [c, x] of Object.entries(b.countries)) { if (!game.config.countries[c]) { missing++; continue; } countries[c] = { hold: x.hold, lvl: x.lvl, crisisUntil: x.crisis || 0 }; }
+  if (!confirm("Set " + Object.keys(countries).length + " countries to the numbers in this code (turn " + b.turn + ", " + (PHASE_LABEL[b.phase] || b.phase) + ", greenhouse gas " + b.ghg + ")?")) return;
+  try { commit({ type: "importState", turn: b.turn, phase: b.phase, ghg: b.ghg, countries, label: "a pasted turn code" }); } catch (e) { $("importNote").textContent = e.message; return; }
+  snapshot("loaded a turn code");
+  $("importIn").value = ""; $("importNote").textContent = "Loaded." + (missing ? " " + missing + " country(s) in the code aren't in this class and were skipped." : "");
+};
+
+// ---------- notes (Dec 11): the dais's own notes and AI notes, saved in the game file ----------
+var noteFilter = "all"; // var: render() can run before this line
+const noteC = () => $("noteC").value || "";
+function renderNotes(st) {
+  if (!$("noteList")) return;
+  const notes = game.notes || [];
+  const turns = [...new Set(notes.map((n) => n.turn))].sort((a, b) => b - a);
+  $("noteFilter").replaceChildren(...[["all", "All"], ["dais", "Mine"], ["ai", "AI"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
+  const show = notes.filter((n) => noteFilter === "all" || n.by === noteFilter || "t" + n.turn === noteFilter).slice().reverse();
+  $("noteList").replaceChildren(...(show.length ? show.map((n) => {
+    const text = el("div", { style: "white-space:pre-wrap", textContent: n.text });
+    return el("div", { className: "box", style: "margin:8px 0" },
+      el("div", { className: "row" }, el("span", { className: "tag " + (n.by === "ai" ? "info" : "ok"), textContent: n.by === "ai" ? "AI" : "Dais" }), el("span", { className: "hint", textContent: "Turn " + n.turn + (n.phase ? ", " + (PHASE_LABEL[n.phase] || n.phase) : "") + " · " + new Date(n.at).toLocaleString() }), n.c ? el("span", {}, SunCodes.flagEl(n.c), " " + cname(n.c)) : null, el("span", { className: "grow" }),
+        el("button", { className: "light", type: "button", textContent: "Edit", onclick: () => { const v = prompt("Edit note", n.text); if (v != null && v.trim()) { n.text = v.trim(); n.edited = new Date().toISOString(); save(); renderNotes(view.state); } } }),
+        el("button", { className: "light", type: "button", textContent: "Delete", onclick: () => { if (confirm("Delete this note?")) { game.notes = game.notes.filter((x) => x !== n); save(); renderNotes(view.state); } } })),
+      text);
+  }) : [el("p", { className: "hint", textContent: "No notes yet." })]));
+}
+for (const b of $("noteBy").children) b.onclick = () => { $("noteBy").dataset.v = b.dataset.b; for (const x of $("noteBy").children) x.classList.toggle("on", x === b); };
+$("noteAdd").onclick = () => {
+  const text = $("noteIn").value.trim(); if (!text) return;
+  const st = view.state;
+  (game.notes ||= []).push({ id: "n" + Date.now().toString(36), at: new Date().toISOString(), by: $("noteBy").dataset.v || "dais", turn: st.turn, phase: st.phase, c: noteC() || undefined, text });
+  $("noteIn").value = ""; $("noteC").value = ""; save(); renderNotes(st); toast("Note added.");
+};
