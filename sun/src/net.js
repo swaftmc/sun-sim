@@ -79,7 +79,7 @@ function mqttAdapter(url) {
       let buf = new Uint8Array(0), ping = null, ready = false;
       const api = {
         send(obj) { if (ws.readyState !== 1) throw new Error("connection closed"); ws.send(pkt(0x30, [...str(topic), ...enc.encode(JSON.stringify(obj))])); },
-        close() { clearInterval(ping); try { ws.send(new Uint8Array([0xE0, 0])); } catch (e) {} try { ws.close(); } catch (e) {} },
+        close() { clearInterval(ping); if (ws.readyState === 1) { try { ws.send(new Uint8Array([0xE0, 0])); } catch (e) {} } try { ws.close(); } catch (e) {} },
       };
       ws.onopen = () => ws.send(pkt(0x10, [...str("MQTT"), 4, 2, 0, 60, ...str("sun" + rid(12))]));
       ws.onerror = () => { if (!ready) reject(new Error("could not open connection (blocked or unreachable)")); };
@@ -93,7 +93,7 @@ function mqttAdapter(url) {
           const hdr = buf[0], body = buf.slice(i, i + len); buf = buf.slice(i + len);
           const type = hdr >> 4;
           if (type === 2) { if (body[1] !== 0) return reject(new Error("broker refused, code " + body[1])); ws.send(pkt(0x82, [0, 1, ...str(topic), 0])); }
-          else if (type === 9) { ready = true; ping = setInterval(() => { try { ws.send(new Uint8Array([0xC0, 0])); } catch (e) {} }, 30000); resolve(api); }
+          else if (type === 9) { ready = true; ping = setInterval(() => { if (ws.readyState === 1) ws.send(new Uint8Array([0xC0, 0])); }, 30000); resolve(api); }
           else if (type === 3) {
             let off = 2 + ((body[0] << 8) | body[1]); if ((hdr >> 1) & 3) off += 2;
             try { onMsg(JSON.parse(dec.decode(body.slice(off)))); } catch (e) {}
@@ -121,7 +121,7 @@ function nostrAdapter(url) {
           ev.id = hex(id); ev.sig = hex(schnorrSign(id, key, crypto.getRandomValues(new Uint8Array(32))));
           ws.send(JSON.stringify(["EVENT", ev]));
         },
-        close() { try { ws.send(JSON.stringify(["CLOSE", sub])); ws.close(); } catch (e) {} },
+        close() { try { if (ws.readyState === 1) ws.send(JSON.stringify(["CLOSE", sub])); ws.close(); } catch (e) {} },
       };
       const go = () => { if (!ready) { ready = true; resolve(api); } };
       ws.onopen = () => { ws.send(JSON.stringify(["REQ", sub, { kinds: [KIND], "#t": [tag], since: Math.floor(Date.now() / 1000) - 30 }])); setTimeout(go, 3000); };
@@ -146,15 +146,17 @@ function trackerAdapter(url) {
       const peer = latin1(enc.encode("-SN0002-" + rid(12)));
       let ws; try { ws = new WebSocket(url); } catch (e) { return reject(e); }
       let ready = false, keep = null;
-      const ann = extra => ws.send(JSON.stringify(Object.assign({ action: "announce", info_hash: info, peer_id: peer, numwant: 0, uploaded: 0, downloaded: 0, left: 1 }, extra)));
+      const ann = extra => { if (ws.readyState === 1) ws.send(JSON.stringify(Object.assign({ action: "announce", info_hash: info, peer_id: peer, numwant: 0, uploaded: 0, downloaded: 0, left: 1 }, extra))); };
       const api = {
         send(obj) {
           if (ws.readyState !== 1) throw new Error("connection closed");
           const sdp = "SUNSIM:" + JSON.stringify(obj);
-          const offers = Array.from({ length: 40 }, () => ({ offer: { type: "offer", sdp }, offer_id: latin1(crypto.getRandomValues(new Uint8Array(20))) }));
+          // Keep each announce under about 16 KB (trackers hang up on big ones): fewer copies of a big message.
+          const offers = Array.from({ length: Math.max(3, Math.min(12, Math.floor(16000 / sdp.length))) }, () => ({ offer: { type: "offer", sdp }, offer_id: latin1(crypto.getRandomValues(new Uint8Array(20))) }));
           ann({ numwant: offers.length, offers });
         },
         close() { clearInterval(keep); try { ann({ event: "stopped", offers: [] }); ws.close(); } catch (e) {} },
+        small: true, // a tracker drops the connection on big announces, so it carries only one-piece messages
       };
       ws.onopen = () => ann({ event: "started", offers: [] });
       ws.onerror = () => { if (!ready) reject(new Error("could not open connection (blocked or unreachable)")); };
@@ -232,6 +234,8 @@ function pubnubAdapter() {
 const SERVICES = [
   { key: "mqtt", name: "EMQX (MQTT)", make: () => mqttAdapter("wss://broker.emqx.io:8084/mqtt") },
   { key: "nostr", name: "Nostr (nos.lol)", make: () => nostrAdapter("wss://nos.lol") },
+  { key: "mqtt2", name: "HiveMQ (MQTT)", make: () => mqttAdapter("wss://broker.hivemq.com:8884/mqtt") }, // spares from the network test page,
+  { key: "nostr2", name: "Nostr (damus)", make: () => nostrAdapter("wss://relay.damus.io") },              // in case one of the five is down
   { key: "pubnub", name: "PubNub", make: () => pubnubAdapter() },
   { key: "tracker", name: "WebTorrent tracker", make: () => trackerAdapter("wss://tracker.webtorrent.dev") },
   { key: "ntfy", name: "ntfy.sh", backup: true, make: () => ntfyAdapter() },
@@ -278,14 +282,19 @@ async function connect(svc) {
   links.set(svc.key, l); emitStatus();
   const myRoom = room;
   try {
-    const api = await Promise.race([svc.make().open(room, receive, (why) => down(svc, why, myRoom)), sleep(15000).then(() => { throw new Error("timed out"); })]);
-    if (!running || myRoom !== room) { try { api.close(); } catch (e) {} return; }
-    Object.assign(l, { api, state: "up", err: "", tries: 0 }); emitStatus();
+    const mine = () => links.get(svc.key) === l; // a late close from an old connection must not touch the new one
+    const opening = svc.make().open(room, receive, (why) => { if (mine()) down(svc, why, myRoom); });
+    let late = false;
+    opening.then((api) => { if (late) { try { api.close(); } catch (e) {} } }, () => {}); // opened after we gave up: close it
+    const api = await Promise.race([opening, sleep(15000).then(() => { late = true; throw new Error("timed out"); })]);
+    if (!running || myRoom !== room || !mine()) { try { api.close(); } catch (e) {} return; }
+    Object.assign(l, { api, state: "up", err: "", upAt: Date.now() }); emitStatus(); // tries are kept until it stays up a minute
+    setTimeout(() => { if (links.get(svc.key) === l && l.state === "up") l.tries = 0; }, 60000);
   } catch (e) { down(svc, e.message, myRoom); }
 }
 function down(svc, why, myRoom) {
   if (!running || myRoom !== room) return;
-  const l = links.get(svc.key); if (!l) return;
+  const l = links.get(svc.key); if (!l || l.state === "down") return; // already handled (close and error can both report it)
   try { l.api?.close(); } catch (e) {}
   l.state = "down"; l.err = why || "lost"; l.api = null; l.tries++; emitStatus();
   const wait = Math.min(120000, 5000 * 2 ** Math.min(5, l.tries - 1)); // 5 s, 10 s, 20 s … up to 2 minutes
@@ -303,6 +312,7 @@ function send(obj) {
   let paths = 0;
   for (const l of ups) {
     if (l.svc.backup && primaries >= 2) continue;
+    if (l.api.small && msgs.length > 1) continue;
     try { for (const x of msgs) { const p = l.api.send(x); if (p && p.catch) p.catch((e) => log(l.svc.name, "send failed", e.message)); } paths++; }
     catch (e) { down(l.svc, e.message, room); }
   }
