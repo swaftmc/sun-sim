@@ -31,8 +31,8 @@ ok(b.resolutions[0].title === "Clean seas" && b.map.regions.UKR.holder === "RUS"
 threw = false; try { C.parseState(tc.slice(0, tc.length - 40)); } catch { threw = true; } ok(threw, "cut-off turn code is caught");
 // SUN2 (JSON) turn code, and the older formats still read
 const ex = { formLink: "https://forms.office.com/x?id=1&r9=CODE", room: "ab12cd34", pins: true, applied: ["A1"], open: ["B2"], rejected: ["C3"], resolutions: [{ n: 2, title: "Clean seas \"ok\" | é" }], map: { regions: { UKR: { holder: "RUS" } }, markers: [], areas: [] }, mil: { o: { "UKR-1": "RUS" }, u: [{ id: "u1", c: "RUS", prov: "UKR-1", n: 3, type: "army" }] } };
-const sun2 = C.stateCode(g.stateCode(st), ex), sun1 = C.stateCode(g.stateCode(st), ex, { format: "SUN1" });
-ok(/^SUN2:[A-Za-z0-9_-]+\.[0-9A-Z]{4}$/.test(sun2), "stateCode makes SUN2 by default");
+const sun2 = C.stateCode(g.stateCode(st), ex, { format: "SUN2" }), sun1 = C.stateCode(g.stateCode(st), ex, { format: "SUN1" });
+ok(/^SUN2:[A-Za-z0-9_-]+\.[0-9A-Z]{4}$/.test(sun2), "stateCode still makes SUN2 on request");
 const plain = (x) => JSON.stringify(x, (k, v) => (v instanceof Set ? [...v].sort() : v));
 const b2 = C.parseState("Turn 1:\n" + sun2.slice(0, 700) + "\n" + sun2.slice(700) + " ​\nthanks");
 ok(b2.checked && b2.turn === 1 && Object.keys(b2.countries).length === 34 && b2.countries.USA.pop === 34 && b2.resolutions[0].title === ex.resolutions[0].title && b2.mil.u[0].prov === "UKR-1", "SUN2 round trip (line breaks, text after it)");
@@ -49,7 +49,20 @@ ok(plain({ ...C.parseState(JSON.stringify(verbose)), checked: true }) === plain(
 for (const cut of [sun2.slice(0, sun2.length - 2), sun2.slice(0, sun2.length - 5), sun2.slice(0, 900), sun2.slice(0, 900) + sun2.slice(-5)]) { threw = false; try { C.parseState(cut); } catch { threw = true; } ok(threw, "cut-off SUN2 is caught (" + cut.length + " of " + sun2.length + ")"); }
 threw = false; try { C.parseState(sun2.replace(/.(?=.{20}\.)/, (ch) => (ch === "A" ? "B" : "A"))); } catch { threw = true; } ok(threw, "edited SUN2 is caught");
 ok(C.hasState(sun2) && C.hasState(tc) && C.hasState(JSON.stringify(j)) && !C.hasState("hello"), "paste detection");
-console.log("     turn code length, 34 countries, P2 turn 1: SUN2 " + C.stateCode(g.stateCode(st)).length + " vs SUN1 " + C.stateCode(g.stateCode(st), {}, { format: "SUN1" }).length + "; with extras " + sun2.length + " vs " + sun1.length);
+// The default turn code (Dec 11): plain compact JSON with its check inside, k.
+const jc = C.stateCode(g.stateCode(st), { ...ex, dais: "d7k2p9", resolutions: [{ n: 2, title: "Clean seas \"ok\" | é it's <b> & \\ end\\" }] });
+const jo = JSON.parse(jc);
+ok(jc.startsWith('{"app":"sun-turn","v":2,') && /^[\x20-\x7e]+$/.test(jc) && !/'/.test(jc) && /^[0-9A-Z]{4}$/.test(jo.k), "stateCode makes compact ASCII JSON with a check by default");
+const bjc = C.parseState(jc);
+ok(bjc.checked && bjc.dais === "d7k2p9" && bjc.resolutions[0].title === "Clean seas \"ok\" | é it's <b> & \\ end\\" && plain({ ...bjc, dais: null, resolutions: [] }) === plain({ ...b2, resolutions: [] }), "JSON turn code round trip (same turn as SUN2, dais id, odd title)");
+const teams = (t) => t.replace(/"/g, (q, i) => (i % 3 ? "“" : "”")).replace(/'/g, "’"); // Teams curls quotes
+const wrapped = "Turn 1 code:\n" + teams(jc.slice(0, 333)) + "\n" + teams(jc.slice(333, 1201)) + "\r\n" + teams(jc.slice(1201)) + "\u200b\nthanks {x}";
+ok(C.hasState(wrapped) && C.parseState(wrapped).checked && C.parseState(wrapped).countries.USA.pop === 34, "JSON turn code with curly quotes, line breaks and text around it");
+ok(C.hasState("{“app”:“sun-\nturn”"), "paste detection: curly quotes and a line break inside sun-turn");
+for (const cut of [jc.slice(0, jc.length - 1), jc.slice(0, jc.length - 30), jc.slice(0, 900), jc.slice(0, 900) + jc.slice(-30)]) { threw = false; try { C.parseState(cut); } catch { threw = true; } ok(threw, "cut-off JSON turn code is caught (" + cut.length + " of " + jc.length + ")"); }
+threw = false; try { C.parseState(jc.replace('"ghg":', '"ghg":1')); } catch { threw = true; } ok(threw, "edited JSON turn code is caught by k");
+ok(!C.parseState(JSON.stringify({ ...jo, k: undefined })).checked, "JSON without k still loads, unchecked");
+console.log("     turn code length, 34 countries, P2 turn 1: JSON " + C.stateCode(g.stateCode(st)).length + " vs SUN2 " + C.stateCode(g.stateCode(st), {}, { format: "SUN2" }).length + " vs SUN1 " + C.stateCode(g.stateCode(st), {}, { format: "SUN1" }).length + "; with extras " + sun2.length + " vs " + sun1.length);
 
 // action codes as JSON
 ok(C.readActionsJson(C.actionsJson([code, dir])).length === 2 && C.readActionsJson("SUN1|X") === null, "action codes JSON");

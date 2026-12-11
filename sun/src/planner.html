@@ -71,6 +71,10 @@
 .say .btn { color:var(--ink); }
 .layout > * { min-width:0; }
 #mapBy { flex-wrap:wrap; }
+.roomask { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:12px; }
+.roomin { font:800 22px ui-monospace, Menlo, Consolas, monospace; letter-spacing:.08em; width:9.5em; padding:4px 8px; border:2px solid var(--line); border-radius:8px; text-transform:lowercase; }
+.roomask.ok .roomin { border-color:#3dbb52; }
+.livechip b { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.04em; }
 .qr svg { width:220px; height:auto; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; display:block; margin-top:6px; }
 .treqwrap { max-width:1240px; margin:10px auto 0; padding:0 16px; }
 .treqwrap[hidden] { display:none; }
@@ -101,7 +105,7 @@
 </div>
 <div id="pasteArea" hidden class="card" style="margin-top:10px">
   <b>Paste the turn code here</b> <span class="hint">(click in the box, then press Ctrl+V)</span>
-  <textarea class="code" id="codeIn" rows="3" placeholder="SUN2:…"></textarea>
+  <textarea class="code" id="codeIn" rows="3" placeholder='{"app":"sun-turn",…}'></textarea>
   <div id="codeErr"></div>
 </div></div>
 
@@ -198,7 +202,11 @@
   <span class="filerow"><button class="btn link" id="saveFile" type="button">Save my planner (JSON)</button> · <label class="btn link" style="cursor:pointer">Load planner file <input type="file" id="loadFile" accept=".json,application/json" hidden></label></span></footer>
 
 <div class="overlay" id="pickBox" hidden role="dialog" aria-label="Pick your country"><div class="box">
-  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Which country are you?</h2> <span class="seg" id="period"></span></div>
+  <div class="roomask">
+    <h2 style="margin:0 0 4px">1. Dais code</h2>
+    <div class="row"><input id="roomIn" class="roomin" autocomplete="off" spellcheck="false" placeholder="abcd-efgh" aria-label="Dais code"> <button class="btn" id="roomGo" type="button">Connect</button> <span class="hint" id="roomNote">It's on the board. Your teacher's dais shows it at the top.</span></div>
+  </div>
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">2. Which country are you?</h2> <span class="seg" id="period"></span></div>
   <p class="hint">Click your own country. Your name is under it.</p>
   <div class="cgrid" id="countryPick"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="pickCancel" type="button">Cancel</button></div>
@@ -209,10 +217,10 @@
   <p>You run your country's economy. Each turn is five years, and the game lasts 9 turns. Represent your country as well as you can with the land, people and resources it really has.</p>
   <h3>Every turn, four steps</h3>
   <ol>
-    <li><b>Load the turn code.</b> The dais posts it in the class Teams channel. Copy it, come back here and press <b>Ctrl+V</b> anywhere. Your numbers update by themselves.</li>
+    <li><b>Connect.</b> Type the <b>Dais code</b> from the board when the Planner asks (or press the live button at the top). Your numbers then arrive by themselves every turn. If the live link can't get through, your teacher posts a code in Teams instead: copy it and press <b>Ctrl+V</b> anywhere here.</li>
     <li><b>Plan.</b> Use the tabs to add trades, upgrades, a directive or an offering to <b>My plan</b>. The Planner checks each one against the rules and shows your resources after the plan.</li>
-    <li><b>Send.</b> Press <b>Send to the dais</b>. The class Form opens with your plan already filled in. Press <b>Submit</b> in the Form. That's it.</li>
-    <li><b>Check.</b> When the next turn code comes, each action in My plan shows <span class="tag ok">Done</span>, <span class="tag warn">Waiting for partner</span> or <span class="tag bad">Not applied</span>.</li>
+    <li><b>Send.</b> Press <b>Send to the dais</b>. Connected, it goes straight to the dais. If not, the class Form opens with your plan already filled in: press <b>Submit</b> in the Form.</li>
+    <li><b>Check.</b> When the dais applies your plan, each action in My plan shows <span class="tag ok">Done</span>, <span class="tag warn">Waiting for partner</span> or <span class="tag bad">Not applied</span>.</li>
   </ol>
   <h3>Good to know</h3>
   <ul class="hint" style="font-size:14px;padding-left:20px">

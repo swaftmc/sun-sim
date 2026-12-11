@@ -262,6 +262,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 .say .btn { color:var(--ink); }
 .layout > * { min-width:0; }
 #mapBy { flex-wrap:wrap; }
+.roomask { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:12px; }
+.roomin { font:800 22px ui-monospace, Menlo, Consolas, monospace; letter-spacing:.08em; width:9.5em; padding:4px 8px; border:2px solid var(--line); border-radius:8px; text-transform:lowercase; }
+.roomask.ok .roomin { border-color:#3dbb52; }
+.livechip b { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.04em; }
 .qr svg { width:220px; height:auto; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; display:block; margin-top:6px; }
 .treqwrap { max-width:1240px; margin:10px auto 0; padding:0 16px; }
 .treqwrap[hidden] { display:none; }
@@ -292,7 +296,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 </div>
 <div id="pasteArea" hidden class="card" style="margin-top:10px">
   <b>Paste the turn code here</b> <span class="hint">(click in the box, then press Ctrl+V)</span>
-  <textarea class="code" id="codeIn" rows="3" placeholder="SUN2:…"></textarea>
+  <textarea class="code" id="codeIn" rows="3" placeholder='{"app":"sun-turn",…}'></textarea>
   <div id="codeErr"></div>
 </div></div>
 
@@ -389,7 +393,11 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
   <span class="filerow"><button class="btn link" id="saveFile" type="button">Save my planner (JSON)</button> · <label class="btn link" style="cursor:pointer">Load planner file <input type="file" id="loadFile" accept=".json,application/json" hidden></label></span></footer>
 
 <div class="overlay" id="pickBox" hidden role="dialog" aria-label="Pick your country"><div class="box">
-  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Which country are you?</h2> <span class="seg" id="period"></span></div>
+  <div class="roomask">
+    <h2 style="margin:0 0 4px">1. Dais code</h2>
+    <div class="row"><input id="roomIn" class="roomin" autocomplete="off" spellcheck="false" placeholder="abcd-efgh" aria-label="Dais code"> <button class="btn" id="roomGo" type="button">Connect</button> <span class="hint" id="roomNote">It's on the board. Your teacher's dais shows it at the top.</span></div>
+  </div>
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">2. Which country are you?</h2> <span class="seg" id="period"></span></div>
   <p class="hint">Click your own country. Your name is under it.</p>
   <div class="cgrid" id="countryPick"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="pickCancel" type="button">Cancel</button></div>
@@ -400,10 +408,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
   <p>You run your country's economy. Each turn is five years, and the game lasts 9 turns. Represent your country as well as you can with the land, people and resources it really has.</p>
   <h3>Every turn, four steps</h3>
   <ol>
-    <li><b>Load the turn code.</b> The dais posts it in the class Teams channel. Copy it, come back here and press <b>Ctrl+V</b> anywhere. Your numbers update by themselves.</li>
+    <li><b>Connect.</b> Type the <b>Dais code</b> from the board when the Planner asks (or press the live button at the top). Your numbers then arrive by themselves every turn. If the live link can't get through, your teacher posts a code in Teams instead: copy it and press <b>Ctrl+V</b> anywhere here.</li>
     <li><b>Plan.</b> Use the tabs to add trades, upgrades, a directive or an offering to <b>My plan</b>. The Planner checks each one against the rules and shows your resources after the plan.</li>
-    <li><b>Send.</b> Press <b>Send to the dais</b>. The class Form opens with your plan already filled in. Press <b>Submit</b> in the Form. That's it.</li>
-    <li><b>Check.</b> When the next turn code comes, each action in My plan shows <span class="tag ok">Done</span>, <span class="tag warn">Waiting for partner</span> or <span class="tag bad">Not applied</span>.</li>
+    <li><b>Send.</b> Press <b>Send to the dais</b>. Connected, it goes straight to the dais. If not, the class Form opens with your plan already filled in: press <b>Submit</b> in the Form.</li>
+    <li><b>Check.</b> When the dais applies your plan, each action in My plan shows <span class="tag ok">Done</span>, <span class="tag warn">Waiting for partner</span> or <span class="tag bad">Not applied</span>.</li>
   </ol>
   <h3>Good to know</h3>
   <ul class="hint" style="font-size:14px;padding-left:20px">
@@ -1004,16 +1012,20 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
 // SUN codes: everything the Planner and the Dais pass to each other, in one place.
 //
 //   Planner -> Dais   action codes   SUN1|KIND|PERIOD|TURN|ISO3|ID|body|CHECK   (one or more, space-separated)
-//   Dais -> Planner   turn code      SUN2:<base64url of JSON>.CHECK   (made now)
+//   Dais -> Planner   turn code      {"app":"sun-turn","v":2,...,"k":"CHECK"}   (plain JSON, made now)
+//                                    SUN2:<base64url of JSON>.CHECK   (Dec 2026, still read)
 //                                    SUN1|STATE|PERIOD|TURN|PHASE|GHG|rows|END<n>|F=..|V=..|R=..|O=..|X=..|K=CHECK   (older, still read)
 //
 // SUN2 JSON ("sun-turn", v 2): { app, v, period, turn, phase, ghg, cols: { hold: "EGFTDWL", lvl: "EGFTD" },
 //   countries: { ISO3: [[hold...], [lvl...], crisisUntil, population] }, formLink?, room?, pins?, map?,
 //   resolutions?: [{ n, title }], applied?: [ids], open?: [ids], rejected?: [ids],
-//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] } }   (changed province owners, military units)
+//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] }, dais?: id, k?: CHECK }
+//   (mil: changed province owners and military units; dais: which dais made it, so a Planner stays with that one)
 // countries may also be written out in full ({ hold: { E, G, ... }, lvl: { E, ... }, crisis, pop }); both read the same.
-// base64url keeps it whole through Teams (no quotes to be curled), and CHECK (4 characters over the base64) catches
-// cut-off copies. The plain JSON object, pasted as it is, also loads (without the check).
+// The turn code is that JSON, compact, with k = check4 over the JSON of everything else (k left out). It's written in
+// plain ASCII: every non-ASCII character and every ' " < > & inside a string is a \u escape, so the only quotes are
+// JSON's own. Teams can curl those (“ ”) and wrap lines; the reader undoes both before checking k. SUN2 wrapped the
+// same JSON in base64url; it still reads. JSON with no k (typed or edited by hand) loads too, unchecked.
 //
 // SUN1 rows: ISO3:E,G,F,T,D,W,L:lvE,lvG,lvF,lvT,lvD:crisisUntil:population;...
 // F = Microsoft Form pre-filled link (base64url), V = open resolutions (n~title64,...),
@@ -1088,8 +1100,12 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     if (extras.resolutions?.length) o.resolutions = extras.resolutions.map((r) => ({ n: r.n, title: r.title || "" }));
     for (const k of ["applied", "open", "rejected"]) if (extras[k]?.length) o[k] = [...extras[k]];
     if (extras.mil) o.mil = extras.mil;
+    if (extras.dais) o.dais = String(extras.dais).replace(/[^a-z0-9]/gi, "").slice(0, 24);
     return o;
   }
+  // Compact JSON in plain ASCII: what Teams can't change by accident.
+  const asciiJson = (o) => JSON.stringify(o).replace(/\\\\|\\"|[\u007f-\uffff'<>&]/g, (m) => m === "\\\\" ? m : m === '\\"' ? "\\u0022" : "\\u" + m.charCodeAt(0).toString(16).padStart(4, "0"));
+  const jsonCheck = (o) => { const { k, ...rest } = o; return E.check4(asciiJson(rest)); };
   // Older pipe format, still made on request (opts.format = "SUN1"), for Planners from before SUN2.
   function stateCodeSun1(engineCode, extras = {}) {
     const parts = [engineCode];
@@ -1105,13 +1121,16 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const body = parts.join("|");
     return body + "|K=" + E.check4(body);
   }
+  // The turn code: plain JSON by default. opts.format "SUN2" or "SUN1" makes the older formats.
   function stateCode(engineCode, extras = {}, opts = {}) {
     if (opts.format === "SUN1") return stateCodeSun1(engineCode, extras);
-    const body = b64e(JSON.stringify(turnJson(engineCode, extras)));
-    return "SUN2:" + body + "." + E.check4(body);
+    const o = turnJson(engineCode, extras);
+    if (opts.format === "SUN2") { const body = b64e(JSON.stringify(o)); return "SUN2:" + body + "." + E.check4(body); }
+    o.k = jsonCheck(o);
+    return asciiJson(o);
   }
-  // Is there a turn code (any format) in this text? For paste handlers.
-  const hasState = (text) => /SUN1\|STATE\||SUN2:|sun-turn/.test(String(text || ""));
+  // Is there a turn code (any format) in this text? For paste handlers. Teams may break lines anywhere and curl quotes.
+  const hasState = (text) => { const t = clean(text).replace(/\s+/g, ""); return /SUN1\|STATE\||SUN2:|sun-turn/.test(t); };
 
   // A turn JSON object -> the object parseState returns.
   function fromTurnJson(o, checked) {
@@ -1135,7 +1154,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
     const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
     const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
-    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null };
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, dais: o.dais ? String(o.dais) : null };
   }
   function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
@@ -1147,19 +1166,48 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     let o; try { o = JSON.parse(b64d(body)); } catch { throw Error("The turn code is damaged. Copy all of it again."); }
     return fromTurnJson(o, true);
   }
+  // The end of the JSON object that starts at a (strings skipped), or -1 if it never closes.
+  function objectEnd(t, a) {
+    let depth = 0, str = false;
+    for (let i = a; i < t.length; i++) {
+      const ch = t[i];
+      if (str) { if (ch === "\\") i++; else if (ch === '"') str = false; }
+      else if (ch === '"') str = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) return i;
+    }
+    return -1;
+  }
   function parsePlainJson(text) {
-    const t = clean(text).replace(/[“”]/g, '"'), a = t.indexOf("{"), z = t.lastIndexOf("}");
-    if (a < 0 || z < a) throw Error("The turn code is cut off. Copy all of it again.");
-    let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { throw Error("The turn code is cut off or damaged. Copy all of it again."); }
+    const t0 = clean(text).replace(/[“”„‟″〝〞＂]/g, '"').replace(/[‘’]/g, "'");
+    // Our codes have no line breaks in them, so a line break is Teams wrapping: drop it. Hand-typed JSON may have
+    // them between items or in place of a space: try that next.
+    for (const t of [t0.replace(/[\r\n]+/g, ""), t0.replace(/\s*[\r\n]+\s*/g, " "), t0]) {
+      const m = t.match(/\{\s*"app"\s*:\s*"sun-turn"/), a = m ? m.index : t.indexOf("{");
+      if (a < 0) continue;
+      const z = objectEnd(t, a);
+      if (z < 0) continue;
+      let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { continue; }
+      if (!o || typeof o !== "object") continue;
+      if (o.k !== undefined && jsonCheck(o) !== String(o.k).toUpperCase()) continue;
+      return fromTurnJson(o, o.k !== undefined);
+    }
+    const t = t0.replace(/[\r\n]+/g, ""), m = t.match(/\{\s*"app"\s*:\s*"sun-turn"/), a = m ? m.index : t.indexOf("{");
+    if (a < 0 || objectEnd(t, a) < 0) throw Error("The turn code is cut off at the end. Copy all of it again.");
+    let o; try { o = JSON.parse(t.slice(a, objectEnd(t, a) + 1)); } catch { throw Error("The turn code is cut off or damaged. Copy all of it again."); }
+    if (o && o.k !== undefined) throw Error("The turn code was changed or cut off on the way. Copy all of it again.");
     return fromTurnJson(o, false);
   }
   function parseState(text) {
     const raw = clean(text);
-    if (raw.replace(/\s+/g, "").includes("SUN2:")) return parseSun2(raw);
-    if (!raw.includes("SUN1|STATE|") && raw.includes("{") && /sun-turn/.test(raw)) return parsePlainJson(raw);
+    // Whichever format starts first in the text wins (a title inside the JSON could mention another format).
+    const flat = raw.replace(/\s+/g, ""), at = (re) => { const m = flat.match(re); return m ? m.index : Infinity; };
+    const iJ = /sun-turn/.test(flat) ? at(/\{/) : Infinity, i2 = at(/SUN2:/), i1 = at(/SUN1\|STATE\|/);
+    if (iJ < i2 && iJ < i1) return parsePlainJson(raw);
+    if (i2 < i1) return parseSun2(raw);
     let t = raw.replace(/\s+/g, "");
     const start = t.indexOf("SUN1|STATE|");
-    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with SUN2: (or SUN1|STATE| for older codes).");
+    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with {\"app\":\"sun-turn\" (or SUN2: or SUN1|STATE| for older codes).");
     t = t.slice(start);
     const stop = t.search(/[^A-Za-z0-9|,;:=~_\-]/); // first character that can't be part of a code
     if (stop > 0) t = t.slice(0, stop);
@@ -1182,7 +1230,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const resolutions = (extra.V || "").split(",").filter(Boolean).map((x) => { const [num, tt] = x.split("~"); let title = ""; try { title = b64d(tt || ""); } catch {} return { n: Number(num), title }; });
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
     let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil };
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, dais: null };
   }
 
   // ----- saved files -----
@@ -4344,8 +4392,9 @@ var qrcode = function() {
 const CONFIG = { FORM_LINK: "" };
 </script>
 <script>
-// SUN Delegation Planner. Each student's own page. It never needs a network: numbers come in as a turn code
-// pasted from Teams, and the student's plan goes out as codes in the class Microsoft Form (pre-filled, one click).
+// SUN Delegation Planner. Each student's own page. Main path (Dec 11): the student types the Dais code, and the
+// live link brings every turn and takes the plan straight to the dais. Backup, with no network needed: the turn code
+// (JSON) pasted from Teams, and the plan sent as codes in the class Microsoft Form (pre-filled, one click).
 const { LABEL, ENGINES, TRADABLE, ALL, median, maintDraw, DEFAULT_SETTINGS: SET } = SunEngine;
 const C = SunCodes;
 const $ = (id) => document.getElementById(id);
@@ -4458,7 +4507,9 @@ function loadCode(text, opts = {}) {
   if (changed || !opts.live) st.mine = null; // the dais's numbers replace "my own records" changes
   if (b.map) st.map = b.map;
   st.board = b; st.loadedAt = new Date().toISOString(); save();
-  if (b.room && b.room !== st.room) { st.room = b.room; save(); liveStart(); }
+  // A pasted code says which dais (and room) it came from: lock on to that one. A live one came from the dais we're on.
+  if (!opts.live && b.dais && b.dais !== st.daisId) { st.daisId = b.dais; st.daisInfo = { id: b.dais, period: b.period, room: b.room || st.room }; liveState.other = null; save(); }
+  if (b.room && b.room !== st.room) { st.room = b.room; if (!b.dais) st.daisId = null; save(); liveStart(); }
   $("codeIn").value = ""; $("codeErr").replaceChildren(); $("pasteArea").hidden = true;
   renderAll();
   const mine = b.countries[st.country];
@@ -4473,7 +4524,7 @@ document.addEventListener("paste", (e) => {
   e.preventDefault(); loadCode(text);
 });
 $("codeIn").addEventListener("input", () => { if (C.hasState($("codeIn").value)) loadCode($("codeIn").value); });
-$("pasteBtn").onclick = async () => {
+const pasteFromTeams = async () => {
   try { const t = await navigator.clipboard.readText(); if (t && C.hasState(t)) { loadCode(t); return; } } catch {}
   $("pasteArea").hidden = false; $("codeIn").focus();
 };
@@ -4490,18 +4541,24 @@ function renderTop() {
   const box = $("nowBox"), txt = $("nowText");
   const plan = thisTurn(), unsent = plan.filter((it) => status(it) === "new").length;
   let head, body, cls = "";
-  if (!st.country) { head = "Pick your country to start."; body = "Then load the turn code the dais posts in Teams."; cls = "need"; }
-  else if (!b) { head = "Load the turn code from Teams."; body = "Copy the dais's code in Teams, come back here and press Ctrl+V anywhere. Until then you see your starting numbers."; cls = "need"; }
+  const teams = "If your teacher says the live link isn't working, copy the code they post in Teams and press Ctrl+V anywhere here.";
+  if (!st.room && !b) { head = "Type the Dais code to connect."; body = "It's on the board. " + teams; cls = "need"; }
+  else if (!st.country) { head = "Pick your country to start."; body = "Press Pick, then click your own country."; cls = "need"; }
+  else if (!b) { head = liveUp() ? "Connected. Waiting for the dais…" : "Connecting to dais " + roomFmt(st.room) + "…"; body = "Your numbers arrive by themselves. Until then you see your starting numbers. " + teams; cls = "need"; }
   else if (ph === "OVER") { head = "The game is over."; body = "Thanks for playing. Your final numbers are below."; cls = "over"; }
-  else if (ph === "SETUP") { head = "The game hasn't started yet."; body = "Look around. When the dais starts turn 1, load the new turn code."; }
+  else if (ph === "SETUP") { head = "The game hasn't started yet."; body = "Look around. Your numbers update by themselves when the dais starts turn 1."; }
   else if (ph === "NEWS") { head = "News and income."; body = "Listen to the news. Your income is in. You can already plan trades and spending; send them when Trading opens."; }
   else if (ph === "TRADE") { head = "Trading is open."; body = "Agree trades, add each one to your plan, and press Send to the dais before the cutoff. You can add upgrades and a directive now too: the dais applies them in Spending, after maintenance."; }
   else { head = "Spending."; body = "Maintenance has been taken. Add upgrades, a directive or an offering, then press Send to the dais."; }
   if (b && unsent && ph !== "OVER") { body += " You have " + unsent + " action(s) not sent yet."; cls = "need"; }
   box.className = "nowbox " + cls;
   txt.replaceChildren(el("b", { className: "big", textContent: head }), el("span", { textContent: body }));
-  $("codeInfo").replaceChildren(...(b ? [el("div", { textContent: "Turn code loaded " + new Date(st.loadedAt || Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }), el("div", { textContent: "New code? Press Ctrl+V anywhere." })] : [el("div", { textContent: "No turn code yet" })]));
-  $("pasteBtn").textContent = b ? "Paste new code" : "Paste turn code";
+  const at = new Date(st.loadedAt || Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("codeInfo").replaceChildren(...(b ? [el("div", { textContent: "Numbers from the dais, " + at }), el("div", { textContent: liveUp() ? "Live: new numbers come by themselves." : "Code from Teams? Press Ctrl+V anywhere." })] : [el("div", { textContent: st.room ? "Dais code " + roomFmt(st.room) : "Not connected yet" })]));
+  const needRoom = !st.room && !b;
+  $("pasteBtn").textContent = needRoom ? "Enter Dais code" : "Paste from Teams";
+  $("pasteBtn").className = needRoom || (!b && !liveUp()) ? "btn primary" : "btn";
+  $("pasteBtn").onclick = needRoom ? openPick : pasteFromTeams;
 }
 
 function renderMe() {
@@ -4863,13 +4920,31 @@ function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDire
 
 // ---------- country picker ----------
 let picking = false;
-function openPick() { picking = true; renderPick(); $("pickBox").hidden = false; }
+function openPick() { picking = true; $("roomIn").value = roomFmt(st.room); renderPick(); $("pickBox").hidden = false; if (!st.room) $("roomIn").focus(); }
+// The Dais code: letters and digits (the dash is only for reading). Connecting to a new code forgets the old dais.
+const roomNorm = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const roomFmt = (r) => { r = roomNorm(r); return r.length === 8 ? r.slice(0, 4) + "-" + r.slice(4) : r; };
+function setRoom(v) {
+  const r = roomNorm(v);
+  if (r && (r.length < 4 || r.length > 32)) { $("roomNote").textContent = "That doesn't look like a Dais code. It looks like abcd-efgh."; return false; }
+  if (r !== (st.room || "")) { st.room = r || null; st.daisId = null; st.daisInfo = null; liveState.other = null; save(); if (st.room) liveStart(); else { SunNet.stop(); liveState.status = []; } }
+  else if (r && !SunNet.room) liveStart();
+  renderPick(); renderAll();
+  return true;
+}
 function renderPick() {
+  const box = $("roomIn").closest(".roomask"), up = liveUp();
+  box.classList.toggle("ok", !!(st.room && up));
+  if (st.room && roomNorm($("roomIn").value) === st.room) $("roomNote").textContent = st.daisId && up ? "Connected to dais " + roomFmt(st.room) + (st.daisInfo?.period ? " · " + st.daisInfo.period : "") + " ✓" : up ? "Connected. Waiting for the dais…" : "Connecting to " + roomFmt(st.room) + "…";
+  else if (!$("roomIn").value) $("roomNote").textContent = "It's on the board. No live link at school? Leave it empty and paste the code from Teams.";
   $("period").replaceChildren(...Object.keys(DEFAULTS).map((p) => { const b = el("button", { type: "button", textContent: p === "P2" ? "Period 2" : p === "P3" ? "Period 3" : p }); b.setAttribute("aria-pressed", st.period === p); b.onclick = () => { if (p === st.period) return; st.period = p; if (!cfg().countries[st.country]) st.country = ""; save(); renderPick(); renderAll(); }; return b; }));
-  countryGrid($("countryPick"), (c) => c === st.country, (c) => { if (c !== st.country) { st.country = c; ui.to = ""; ui.dirWith.clear(); save(); } $("pickBox").hidden = true; picking = false; renderAll(); });
+  countryGrid($("countryPick"), (c) => c === st.country, (c) => { if (!setRoom($("roomIn").value)) return; if (c !== st.country) { st.country = c; ui.to = ""; ui.dirWith.clear(); save(); } $("pickBox").hidden = true; picking = false; renderAll(); });
   $("pickCancel").hidden = !st.country;
 }
 $("pickCancel").onclick = () => { $("pickBox").hidden = true; picking = false; };
+$("roomGo").onclick = () => { if (setRoom($("roomIn").value) && st.country && st.room) { $("pickBox").hidden = true; picking = false; toast("Connecting to dais " + roomFmt(st.room) + "…"); } };
+$("roomIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("roomGo").click(); });
+$("roomIn").addEventListener("input", () => { if (roomNorm($("roomIn").value) !== st.room) $("roomNote").textContent = "Press Connect (or click your country)."; });
 
 // ---------- bits ----------
 let toastT;
@@ -4900,20 +4975,34 @@ $("editMine").onchange = () => {
 };
 
 // ---------- live link ----------
-// When the dais turns its live link on, its turn code carries the class key. The Planner then joins by itself:
-// new numbers arrive the moment the dais changes them, and Send goes straight to the dais.
-const liveState = { status: [], helloT: null, retryT: null };
+// The student types the Dais code (or a pasted turn code carries it). New numbers arrive the moment the dais changes
+// them, and Send goes straight to the dais. The first dais heard in the room is the one (st.daisId); state from any
+// other dais id is ignored until the student types a code again or pastes a turn code from Teams.
+var liveState = { status: [], helloT: null, retryT: null, other: null }; // var: renderTop can run before this line
 function liveStart() {
   if (!st.room) return;
-  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
+  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); renderTop(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
   clearInterval(liveState.helloT); liveState.helloT = setInterval(() => { if (!board() || Date.now() - (liveState.lastState || 0) > 60000) hello(); }, 30000);
   clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
   clearInterval(liveState.reqT); liveState.reqT = setInterval(resendReqs, 20000);
 }
-function hello() { netSend({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
+function hello() { netSend({ t: "hello", c: st.country, p: st.period, to: st.daisId || undefined }); resendReqs(); }
+// Is this message from our dais? Locks on to the first one that speaks.
+function fromMyDais(m) {
+  const id = m.dais && typeof m.dais.id === "string" ? m.dais.id.slice(0, 24) : null;
+  if (st.daisId) {
+    if (id === st.daisId) { liveState.other = null; return true; }
+    if (m.t === "state") { const was = liveState.other; liveState.other = { at: Date.now(), period: String(m.dais?.period || "").slice(0, 8) }; if (!was) renderLive(); }
+    return false;
+  }
+  if (id && m.t === "state") { st.daisId = id; save(); } // a dais from before Dec 11 sends no id: take it as it is
+  return true;
+}
 function liveMsg(m) {
+  if ((m.t === "state" || m.t === "got") && !fromMyDais(m)) return;
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
+    if (m.dais && typeof m.dais === "object") st.daisInfo = { id: st.daisId, period: String(m.dais.period || "").slice(0, 8), room: st.room };
     if (m.map !== undefined) { st.map = m.map; }
     if (m.say !== undefined) st.say = m.say;
     loadCode(m.code, { live: true });
@@ -4926,7 +5015,7 @@ function liveMsg(m) {
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
-  return netSend({ t: "act", c: st.country, codes }) > 0;
+  return netSend({ t: "act", c: st.country, codes, to: st.daisId || undefined }) > 0;
 }
 const liveUp = () => !!(st.room && SunNet.upCount());
 function markSentLive(list) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } }
@@ -5014,15 +5103,19 @@ function retryLive() {
 }
 function renderLive() {
   const s = liveState.status, up = s.filter((x) => x.state === "up").length, chip = $("liveChip");
-  chip.className = "livechip " + (!st.room ? "" : up >= 2 ? "on" : up ? "part" : "off");
-  chip.replaceChildren(el("i"), document.createTextNode(!st.room ? "Form mode" : up ? "Live · " + up + " of " + s.length : "Live · connecting…"));
-  chip.title = !st.room ? "No live link. Your plan goes through the class Form." : s.map((x) => x.name + ": " + x.state).join("\n");
+  const locked = !!(st.room && up && st.daisId), dname = () => "dais " + roomFmt(st.room) + (st.daisInfo?.period ? " · " + st.daisInfo.period : "");
+  chip.className = "livechip " + (!st.room ? "" : locked ? "on" : up ? "part" : "off");
+  chip.replaceChildren(el("i"), ...(!st.room ? [document.createTextNode("Enter Dais code")] : locked ? [document.createTextNode("Connected to "), el("b", { textContent: dname() })] : [document.createTextNode(up ? "Waiting for dais " : "Connecting to "), el("b", { textContent: roomFmt(st.room) }), document.createTextNode(up ? "" : "…")]));
+  chip.title = !st.room ? "Not connected. Type the Dais code, or paste the turn code from Teams." : s.map((x) => x.name + ": " + x.state).join("\n");
+  if (!$("pickBox").hidden) renderPick();
   const card = $("liveCard"); card.hidden = !liveState.open;
   if (!liveState.open) return;
-  const key = el("input", { value: st.room || "", placeholder: "class key, e.g. ab12-cd34", style: "width:150px" });
+  const key = el("input", { value: roomFmt(st.room), placeholder: "abcd-efgh", className: "roomin", style: "font-size:16px;width:9em" });
+  const other = liveState.other && Date.now() - liveState.other.at < 120000;
   $("liveBody").replaceChildren(
-    el("p", { className: "hint", textContent: st.room ? (up ? "Connected through " + s.filter((x) => x.state === "up").map((x) => x.name).join(", ") + ". New numbers arrive by themselves." : "Trying to connect… If it doesn't, everything still works through the Form and Teams.") : "The live link is off. It turns on by itself when the dais's turn code has a class key, or type the key here." }),
-    el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Join", onclick: () => { const v = key.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ""); st.room = v || null; save(); if (st.room) liveStart(); else SunNet.stop(); renderLive(); } })),
+    el("p", { className: locked ? "msg ok" : "hint", textContent: !st.room ? "Not connected. Type the Dais code from the board. (Or paste the turn code from Teams: it connects by itself.)" : locked ? "Connected to " + dname() + ". New numbers arrive by themselves, and Send goes straight to the dais." : up ? "Connected. Waiting to hear from dais " + roomFmt(st.room) + "…" : "Trying to connect… If it doesn't, everything still works through Teams and the Form." }),
+    other ? el("p", { className: "msg warn", textContent: "Another dais" + (liveState.other.period ? " (" + liveState.other.period + ")" : "") + " is using this code. This Planner stays with the one it found first. If your teacher made a new code, type it again." }) : null,
+    el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Connect", onclick: () => { setRoom(key.value); } })),
     ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)),
     el("p", { className: "hint", id: "myDevice" }, "This laptop is ", el("b", { className: "num", textContent: "device " + DEV }), " on the dais."));
 }
@@ -5051,13 +5144,14 @@ $("loadFile").onchange = async (e) => {
 // guide
 (function () {
   const g = $("guide"), KEYG = "sun-planner-guide-seen-v3";
-  const open = () => { g.hidden = false; $("guideClose").focus(); }, close = () => { g.hidden = true; store.setItem(KEYG, "1"); if (!st.country) openPick(); };
+  const open = () => { g.hidden = false; $("guideClose").focus(); }, close = () => { g.hidden = true; store.setItem(KEYG, "1"); if (!st.country || (!st.room && !board())) openPick(); };
   $("guideBtn").onclick = open; $("guideClose").onclick = close;
   g.addEventListener("click", (e) => { if (e.target === g) close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!g.hidden) close(); else if (!$("pickBox").hidden && st.country) $("pickBox").hidden = true; } });
   showTab("TRD"); renderAll(); if (st.room) liveStart();
-  if (!store.getItem(KEYG)) open(); else if (!st.country) openPick();
-  noSaveBanner("This page can't save in this browser window, so reloading it forgets your plan. That's OK: the dais has the real numbers. Load the turn code again after a reload.");
+  // First thing: the Dais code and the country (Dec 11). The guide is under ? Help.
+  if (!st.country || (!st.room && !board())) openPick();
+  noSaveBanner("This page can't save in this browser window, so reloading it forgets your plan. That's OK: the dais has the real numbers. Type the Dais code again after a reload.");
 })();
 
 </script>

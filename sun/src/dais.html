@@ -19,6 +19,20 @@
 .now ol { margin:4px 0 0; padding-left:20px; } .now li { margin:3px 0; }
 .now li.done { color:var(--muted); text-decoration:line-through; }
 .now .head { font-size:17px; font-weight:800; }
+.mode { margin-top:8px; border-radius:var(--radius); padding:6px 14px; font-size:14px; border:1px solid var(--line); background:#fff; }
+.mode:empty { display:none; }
+.mode .row { margin:0; gap:8px; align-items:center; }
+.mode .dot { width:9px; height:9px; border-radius:50%; background:#9aa; display:inline-block; flex:none; }
+.mode.ok { background:var(--okbg); border-color:#bfe0c9; } .mode.ok .dot { background:#3dbb52; }
+.mode.wait .dot { background:#ffd23f; }
+.mode.backup { background:#fff8e6; border:2px solid #f0b43c; padding:10px 16px; }
+.mode.backup ol { margin:6px 0 2px; padding-left:20px; } .mode.backup li { margin:5px 0; }
+.mode.backup li button { margin-left:6px; }
+.mode .msg { margin:6px 0 0; }
+.daiscode { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.06em; font-weight:800; }
+.livechip .daiscode { font-size:16px; background:#ffffff26; border-radius:6px; padding:0 6px; }
+.livechip span { opacity:.85; }
+.daiscode.big { font-size:26px; padding:2px 10px; border:2px solid var(--line); border-radius:8px; background:var(--bg); }
 .now .acts { display:flex; flex-direction:column; gap:8px; align-items:stretch; min-width:230px; }
 nav.tabs { margin:14px 0 0; padding:0 4px; }
 .pane { background:#fff; border:1px solid var(--line); border-top:0; border-radius:0 0 var(--radius) var(--radius); padding:14px 16px; min-height:60vh; margin-bottom:24px; }
@@ -114,6 +128,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
 
 <div class="wrap">
   <div class="now" id="now"><div id="nowText"></div><div class="acts" id="nowActs"></div></div>
+  <div class="mode" id="modeBox"></div>
   <nav class="tabs" id="tabs" role="tablist"></nav>
 
   <section class="pane" id="p-inbox">
@@ -231,17 +246,22 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <button class="go" id="backup">Save game file</button>
           <label class="go filebtn">Open game file… <input type="file" id="restore" accept=".json,application/json" hidden></label></div>
         <p class="hint" id="storeHint">Saved in this browser as you go. Save the file at the end of every class. To open one, press Open game file or drop the .json anywhere on this page.</p>
-        <details class="sub"><summary>Start from a turn code</summary>
-          <textarea id="importIn" rows="2" style="width:100%" placeholder="Paste a turn code (SUN1|STATE|… or SUN2:…) to set every country's numbers from it"></textarea>
-          <div class="row"><button class="go" id="importBtn" type="button">Load these numbers</button> <span class="hint" id="importNote"></span></div>
-        </details>
         <details class="sub"><summary>Starting numbers (weighting app)</summary>
           <div class="row"><label class="light filebtn">Load weighting JSON <input type="file" id="loadCfg" accept=".json" hidden></label> <span id="cfgInfo" class="hint"></span></div>
         </details>
       </details>
 
-      <details class="sbox">
-        <summary>Class Form link <span class="sum" id="sumForm"></span></summary>
+      <details class="sbox" id="liveBox">
+        <summary>Live link · Dais code <span class="sum" id="sumLive"></span></summary>
+        <div class="row"><span class="hint">Dais code</span> <b class="daiscode big" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New code</button> <span class="grow"></span> <button class="light" id="liveToggle" type="button"></button></div>
+        <p class="hint">Students type the Dais code into their Planner (it asks first thing). Their Planner then gets every turn by itself and sends its plan straight here. If no relay gets through the school network, the dais switches to backup mode: the turn code goes in Teams and plans come in through the Form.</p>
+        <div id="liveList"></div>
+        <div id="liveDropsSetup"></div>
+        <div class="row"><input id="sayIn" class="grow" placeholder="Message to every Planner, e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
+      </details>
+
+      <details class="sbox" id="formBox">
+        <summary>Class Form link (backup) <span class="sum" id="sumForm"></span></summary>
         <ol class="hint" style="padding-left:18px;margin:6px 0">
           <li>One Microsoft Form with one <b>Long answer</b> question, <b>Planner code</b>. Settings: <b>Only people in my organization</b> and <b>Record name</b> on.</li>
           <li><b>…</b> → <b>Get pre-filled URL</b>, type <b>CODE</b> as the answer, copy the link, paste it here.</li>
@@ -250,18 +270,10 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         <div class="row"><button class="go" id="formLinkSave" type="button">Save link</button> <button class="light" id="formLinkTest" type="button">Test it</button> <span class="hint" id="formLinkNote"></span></div>
       </details>
 
-      <details class="sbox" id="liveBox">
-        <summary>Live link <span class="sum" id="sumLive"></span></summary>
-        <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
-        <div id="liveList"></div>
-        <div id="liveDropsSetup"></div>
-        <div class="row"><input id="sayIn" class="grow" placeholder="Message to every Planner, e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
-      </details>
-
       <details class="sbox">
         <summary>Who can send for a country <span class="sum" id="sumWho"></span></summary>
-        <h3>School emails (Form)</h3>
-        <p class="hint">One line per country: the country, ISO code or student's name, then the email.</p>
+        <h3>School emails (Form) <span class="hint">(optional)</span></h3>
+        <p class="hint">Only if you want Form rows checked against each student's sign-in. One line per country: the country, ISO code or student's name, then the email.</p>
         <textarea id="emailIn" rows="4" placeholder="United States, student@school.org"></textarea>
         <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span> <label><input type="checkbox" id="formEmailToo"> Form codes must come from that email</label></div>
         <div id="emailList"></div>
@@ -303,16 +315,17 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
 
 <div class="overlay" id="guide" hidden role="dialog" aria-label="Game director guide"><div class="box">
 <h2>Game director guide</h2>
-<p>Students plan on their own Planner and send their whole plan with one click: the class Form opens already filled in and they press Submit. You paste the Form's responses here, and the dais checks and applies every code. You never type numbers by hand.</p>
+<p>Students plan on their own Planner and send their whole plan with one click. With the <b>live link</b> (the main way), their plan arrives here by itself and their Planner gets every new turn by itself. If the school network blocks it, the dais shows <b>Backup mode</b>: post the turn code in Teams, and students send through the class Form, whose responses you paste here. Either way the dais checks and applies every code. You never type numbers by hand.</p>
 <h3>Once, before turn 1</h3>
 <ol>
-<li><b>Setup → Class Form link:</b> make the one-question Form and paste its pre-filled link (the steps are on that box).</li>
+<li>Show the <b>Dais code</b> (top bar) on the board. Students type it into their Planner.</li>
+<li><b>Setup → Class Form link</b> (the backup): make the one-question Form and paste its pre-filled link (the steps are on that box).</li>
 <li>Check the starting numbers and settings. Press <b>Start turn 1</b>.</li>
 </ol>
 <h3>Every turn</h3>
 <ol>
-<li><b>News and income.</b> Read the news. Income is already in. Press <b>Copy turn code</b> and paste it in the class Teams channel. Students press Ctrl+V on their Planner.</li>
-<li><b>Trading.</b> Press Next phase. Students agree trades and send their plans (they can send upgrades and directives at the same time). Near the cutoff, copy all the Form responses in Excel and press <b>Ctrl+V</b> on this page. New codes apply by themselves; spending codes wait for Spending. The <b>Who has sent</b> box shows who's missing.</li>
+<li><b>News and income.</b> Read the news. Income is already in. Connected Planners have it already. In backup mode, press <b>Copy turn code</b> and paste it in the class Teams channel; students press Ctrl+V on their Planner.</li>
+<li><b>Trading.</b> Press Next phase. Students agree trades and send their plans (they can send upgrades and directives at the same time). Live plans arrive by themselves. Near the cutoff, copy all the Form responses in Excel and press <b>Ctrl+V</b> on this page for anyone who used the Form. New codes apply by themselves; spending codes wait for Spending. The <b>Who has sent</b> box shows who's missing.</li>
 <li><b>Spending.</b> Press Next phase: maintenance is drawn, and spending codes that were waiting apply. Paste the Form responses again for late ones. Rule on directives and resolutions. Copy the turn code to Teams if students need their new numbers.</li>
 <li>Press <b>Start turn …</b> to begin the next turn. Repeat.</li>
 </ol>

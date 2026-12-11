@@ -1,16 +1,20 @@
 // SUN codes: everything the Planner and the Dais pass to each other, in one place.
 //
 //   Planner -> Dais   action codes   SUN1|KIND|PERIOD|TURN|ISO3|ID|body|CHECK   (one or more, space-separated)
-//   Dais -> Planner   turn code      SUN2:<base64url of JSON>.CHECK   (made now)
+//   Dais -> Planner   turn code      {"app":"sun-turn","v":2,...,"k":"CHECK"}   (plain JSON, made now)
+//                                    SUN2:<base64url of JSON>.CHECK   (Dec 2026, still read)
 //                                    SUN1|STATE|PERIOD|TURN|PHASE|GHG|rows|END<n>|F=..|V=..|R=..|O=..|X=..|K=CHECK   (older, still read)
 //
 // SUN2 JSON ("sun-turn", v 2): { app, v, period, turn, phase, ghg, cols: { hold: "EGFTDWL", lvl: "EGFTD" },
 //   countries: { ISO3: [[hold...], [lvl...], crisisUntil, population] }, formLink?, room?, pins?, map?,
 //   resolutions?: [{ n, title }], applied?: [ids], open?: [ids], rejected?: [ids],
-//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] } }   (changed province owners, military units)
+//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] }, dais?: id, k?: CHECK }
+//   (mil: changed province owners and military units; dais: which dais made it, so a Planner stays with that one)
 // countries may also be written out in full ({ hold: { E, G, ... }, lvl: { E, ... }, crisis, pop }); both read the same.
-// base64url keeps it whole through Teams (no quotes to be curled), and CHECK (4 characters over the base64) catches
-// cut-off copies. The plain JSON object, pasted as it is, also loads (without the check).
+// The turn code is that JSON, compact, with k = check4 over the JSON of everything else (k left out). It's written in
+// plain ASCII: every non-ASCII character and every ' " < > & inside a string is a \u escape, so the only quotes are
+// JSON's own. Teams can curl those (“ ”) and wrap lines; the reader undoes both before checking k. SUN2 wrapped the
+// same JSON in base64url; it still reads. JSON with no k (typed or edited by hand) loads too, unchecked.
 //
 // SUN1 rows: ISO3:E,G,F,T,D,W,L:lvE,lvG,lvF,lvT,lvD:crisisUntil:population;...
 // F = Microsoft Form pre-filled link (base64url), V = open resolutions (n~title64,...),
@@ -85,8 +89,12 @@
     if (extras.resolutions?.length) o.resolutions = extras.resolutions.map((r) => ({ n: r.n, title: r.title || "" }));
     for (const k of ["applied", "open", "rejected"]) if (extras[k]?.length) o[k] = [...extras[k]];
     if (extras.mil) o.mil = extras.mil;
+    if (extras.dais) o.dais = String(extras.dais).replace(/[^a-z0-9]/gi, "").slice(0, 24);
     return o;
   }
+  // Compact JSON in plain ASCII: what Teams can't change by accident.
+  const asciiJson = (o) => JSON.stringify(o).replace(/\\\\|\\"|[\u007f-\uffff'<>&]/g, (m) => m === "\\\\" ? m : m === '\\"' ? "\\u0022" : "\\u" + m.charCodeAt(0).toString(16).padStart(4, "0"));
+  const jsonCheck = (o) => { const { k, ...rest } = o; return E.check4(asciiJson(rest)); };
   // Older pipe format, still made on request (opts.format = "SUN1"), for Planners from before SUN2.
   function stateCodeSun1(engineCode, extras = {}) {
     const parts = [engineCode];
@@ -102,13 +110,16 @@
     const body = parts.join("|");
     return body + "|K=" + E.check4(body);
   }
+  // The turn code: plain JSON by default. opts.format "SUN2" or "SUN1" makes the older formats.
   function stateCode(engineCode, extras = {}, opts = {}) {
     if (opts.format === "SUN1") return stateCodeSun1(engineCode, extras);
-    const body = b64e(JSON.stringify(turnJson(engineCode, extras)));
-    return "SUN2:" + body + "." + E.check4(body);
+    const o = turnJson(engineCode, extras);
+    if (opts.format === "SUN2") { const body = b64e(JSON.stringify(o)); return "SUN2:" + body + "." + E.check4(body); }
+    o.k = jsonCheck(o);
+    return asciiJson(o);
   }
-  // Is there a turn code (any format) in this text? For paste handlers.
-  const hasState = (text) => /SUN1\|STATE\||SUN2:|sun-turn/.test(String(text || ""));
+  // Is there a turn code (any format) in this text? For paste handlers. Teams may break lines anywhere and curl quotes.
+  const hasState = (text) => { const t = clean(text).replace(/\s+/g, ""); return /SUN1\|STATE\||SUN2:|sun-turn/.test(t); };
 
   // A turn JSON object -> the object parseState returns.
   function fromTurnJson(o, checked) {
@@ -132,7 +143,7 @@
     const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
     const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
     const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
-    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null };
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, dais: o.dais ? String(o.dais) : null };
   }
   function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
@@ -144,19 +155,48 @@
     let o; try { o = JSON.parse(b64d(body)); } catch { throw Error("The turn code is damaged. Copy all of it again."); }
     return fromTurnJson(o, true);
   }
+  // The end of the JSON object that starts at a (strings skipped), or -1 if it never closes.
+  function objectEnd(t, a) {
+    let depth = 0, str = false;
+    for (let i = a; i < t.length; i++) {
+      const ch = t[i];
+      if (str) { if (ch === "\\") i++; else if (ch === '"') str = false; }
+      else if (ch === '"') str = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) return i;
+    }
+    return -1;
+  }
   function parsePlainJson(text) {
-    const t = clean(text).replace(/[“”]/g, '"'), a = t.indexOf("{"), z = t.lastIndexOf("}");
-    if (a < 0 || z < a) throw Error("The turn code is cut off. Copy all of it again.");
-    let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { throw Error("The turn code is cut off or damaged. Copy all of it again."); }
+    const t0 = clean(text).replace(/[“”„‟″〝〞＂]/g, '"').replace(/[‘’]/g, "'");
+    // Our codes have no line breaks in them, so a line break is Teams wrapping: drop it. Hand-typed JSON may have
+    // them between items or in place of a space: try that next.
+    for (const t of [t0.replace(/[\r\n]+/g, ""), t0.replace(/\s*[\r\n]+\s*/g, " "), t0]) {
+      const m = t.match(/\{\s*"app"\s*:\s*"sun-turn"/), a = m ? m.index : t.indexOf("{");
+      if (a < 0) continue;
+      const z = objectEnd(t, a);
+      if (z < 0) continue;
+      let o; try { o = JSON.parse(t.slice(a, z + 1)); } catch { continue; }
+      if (!o || typeof o !== "object") continue;
+      if (o.k !== undefined && jsonCheck(o) !== String(o.k).toUpperCase()) continue;
+      return fromTurnJson(o, o.k !== undefined);
+    }
+    const t = t0.replace(/[\r\n]+/g, ""), m = t.match(/\{\s*"app"\s*:\s*"sun-turn"/), a = m ? m.index : t.indexOf("{");
+    if (a < 0 || objectEnd(t, a) < 0) throw Error("The turn code is cut off at the end. Copy all of it again.");
+    let o; try { o = JSON.parse(t.slice(a, objectEnd(t, a) + 1)); } catch { throw Error("The turn code is cut off or damaged. Copy all of it again."); }
+    if (o && o.k !== undefined) throw Error("The turn code was changed or cut off on the way. Copy all of it again.");
     return fromTurnJson(o, false);
   }
   function parseState(text) {
     const raw = clean(text);
-    if (raw.replace(/\s+/g, "").includes("SUN2:")) return parseSun2(raw);
-    if (!raw.includes("SUN1|STATE|") && raw.includes("{") && /sun-turn/.test(raw)) return parsePlainJson(raw);
+    // Whichever format starts first in the text wins (a title inside the JSON could mention another format).
+    const flat = raw.replace(/\s+/g, ""), at = (re) => { const m = flat.match(re); return m ? m.index : Infinity; };
+    const iJ = /sun-turn/.test(flat) ? at(/\{/) : Infinity, i2 = at(/SUN2:/), i1 = at(/SUN1\|STATE\|/);
+    if (iJ < i2 && iJ < i1) return parsePlainJson(raw);
+    if (i2 < i1) return parseSun2(raw);
     let t = raw.replace(/\s+/g, "");
     const start = t.indexOf("SUN1|STATE|");
-    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with SUN2: (or SUN1|STATE| for older codes).");
+    if (start < 0) throw Error("That isn't a SUN turn code. Copy the whole code from Teams. It starts with {\"app\":\"sun-turn\" (or SUN2: or SUN1|STATE| for older codes).");
     t = t.slice(start);
     const stop = t.search(/[^A-Za-z0-9|,;:=~_\-]/); // first character that can't be part of a code
     if (stop > 0) t = t.slice(0, stop);
@@ -179,7 +219,7 @@
     const resolutions = (extra.V || "").split(",").filter(Boolean).map((x) => { const [num, tt] = x.split("~"); let title = ""; try { title = b64d(tt || ""); } catch {} return { n: Number(num), title }; });
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
     let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil };
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, dais: null };
   }
 
   // ----- saved files -----
