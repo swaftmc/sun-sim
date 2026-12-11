@@ -219,6 +219,12 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <div id="pinList"></div>
         </div>
         <div class="box">
+          <h2>Devices</h2>
+          <p class="hint">Each Planner shows its device ID on its live card (“This laptop is device 7f3a”). With the lock on, the first laptop that sends live codes for a country becomes that country's laptop. Codes from another laptop wait in the Inbox until you press Approve device or Block.</p>
+          <div class="row"><label><input type="checkbox" id="devLock"> Lock each country to its first device</label></div>
+          <div id="devList"></div>
+        </div>
+        <div class="box">
           <h2>Save and load the game</h2>
           <div class="row"><span class="hint">Class</span> <span class="seg" id="periodSel"><button type="button" data-p="P2">P2</button><button type="button" data-p="P3">P3</button></span></div>
           <p class="hint" id="storeHint">Each class is saved in this browser as you go. At the end of every class, press <b>Save game file</b>: it downloads a .json file named with the class and turn.</p>
