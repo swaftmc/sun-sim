@@ -4119,6 +4119,11 @@ function settle() {
 settle();
 const saved = () => { const b = st.board; return { ...st, board: b && { ...b, applied: [...b.applied], open: [...b.open], rejected: [...b.rejected] } }; };
 function save() { store.setItem(KEY, JSON.stringify(saved())); }
+// This laptop's device ID: made once and kept apart from the plan (a loaded planner file doesn't change it).
+// Every live message carries it, so the dais can show which laptop sent what, and lock a country to its laptop.
+const DEV = (() => { const k = "sun-planner-device", had = store.getItem(k); if (had && /^[0-9a-f]{4}$/.test(had)) return had;
+  const d = Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) => b.toString(16).padStart(2, "0")).join(""); store.setItem(k, d); return d; })();
+const netSend = (m) => SunNet.send({ ...m, dev: DEV });
 
 const cfg = () => DEFAULTS[st.period];
 const roster = () => Object.keys(cfg().countries).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
@@ -4653,7 +4658,7 @@ function liveStart() {
   clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
   clearInterval(liveState.reqT); liveState.reqT = setInterval(resendReqs, 20000);
 }
-function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
+function hello() { netSend({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
 function liveMsg(m) {
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
@@ -4669,7 +4674,7 @@ function liveMsg(m) {
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
-  return SunNet.send({ t: "act", c: st.country, codes }) > 0;
+  return netSend({ t: "act", c: st.country, codes }) > 0;
 }
 const liveUp = () => !!(st.room && SunNet.upCount());
 function markSentLive(list) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } }
@@ -4684,14 +4689,14 @@ const reqMsg = (it) => ({ t: "treq", id: it.id, c: it.c, to: it.d.to, period: it
 function requestTrade(it) {
   if (!it.sent && sendLive([it])) markSentLive([it]);
   it.req = { at: new Date().toISOString() };
-  return SunNet.send(reqMsg(it)) > 0;
+  return netSend(reqMsg(it)) > 0;
 }
 function resendReqs() {
   if (!SunNet.upCount()) return;
-  for (const it of thisTurn()) if (it.kind === "TRD" && it.req && !it.ans && pending(it)) SunNet.send(reqMsg(it));
+  for (const it of thisTurn()) if (it.kind === "TRD" && it.req && !it.ans && pending(it)) netSend(reqMsg(it));
 }
 const amountsOk = (o) => o && typeof o === "object" && !Array.isArray(o) && Object.entries(o).every(([k, v]) => TRADABLE.includes(k) && Number.isInteger(v) && v > 0);
-const answer = (r) => SunNet.send({ t: "tans", id: r.id, ok: r.ans === "ok", c: r.to, to: r.c });
+const answer = (r) => netSend({ t: "tans", id: r.id, ok: r.ans === "ok", c: r.to, to: r.c });
 function gotReq(m) {
   if (typeof m.id !== "string" || !/^[A-Z0-9]{4,12}$/.test(m.id) || !st.country || m.c === st.country || m.to !== st.country) return;
   if (m.period !== st.period || !cfg().countries[m.c] || !Number.isInteger(m.turn) || m.turn < turn()) return;
@@ -4766,7 +4771,8 @@ function renderLive() {
   $("liveBody").replaceChildren(
     el("p", { className: "hint", textContent: st.room ? (up ? "Connected through " + s.filter((x) => x.state === "up").map((x) => x.name).join(", ") + ". New numbers arrive by themselves." : "Trying to connect… If it doesn't, everything still works through the Form and Teams.") : "The live link is off. It turns on by itself when the dais's turn code has a class key, or type the key here." }),
     el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Join", onclick: () => { const v = key.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ""); st.room = v || null; save(); if (st.room) liveStart(); else SunNet.stop(); renderLive(); } })),
-    ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)));
+    ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)),
+    el("p", { className: "hint", id: "myDevice" }, "This laptop is ", el("b", { className: "num", textContent: "device " + DEV }), " on the dais."));
 }
 $("liveChip").onclick = () => { liveState.open = !liveState.open; renderLive(); if (liveState.open) $("liveCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
 function renderSay() {

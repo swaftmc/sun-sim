@@ -225,7 +225,7 @@ function render() {
   $("codeBtn").classList.toggle("stale", stale); $("codeBtn").textContent = stale ? "● Copy new turn code" : "Turn code copied ✓";
   const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
   $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { className: "grow", textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a trade with ${cname(o.c)} that doesn't match.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
-  renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderSetup(st);
+  renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderSetup(st);
   if (liveOn()) liveBroadcast(false);
 }
 
@@ -312,12 +312,12 @@ function renderBoard(st) {
 }
 $("bigBoard").onchange = () => $("p-board").classList.toggle("proj", $("bigBoard").checked);
 function renderStatus(st) {
-  const sent = sentBy(st);
+  const sent = sentBy(st), devs = devicesThisTurn(st);
   const t = el("table", {}, el("tr", {}, ...["Country", "Player", "Sent this turn", "Maintenance owed", "Paid", "Levels raised", "Directive", "Crisis"].map((h) => el("th", { className: "l", textContent: h }))));
   for (const c of sorted()) {
     const x = st.countries[c];
     const paid = x.paid ? el("span", { className: "tag ok", textContent: amt(x.paid) }) : x.maintFailed ? el("span", { className: "tag bad", textContent: "couldn't pay · took " + amt(x.drawn) }) : x.owed ? el("span", { className: "tag warn", textContent: "not yet" }) : "–";
-    t.append(el("tr", {}, el("td", { className: "l" }, SunCodes.flagEl(c), " " + cname(c)), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l" }, sent.has(c) ? el("span", { className: "tag ok", textContent: sent.get(c) + " code(s)" }) : el("span", { className: "tag warn", textContent: "nothing yet" })), el("td", { className: "l", textContent: x.owed || "–" }), el("td", { className: "l" }, paid), el("td", { className: "l", textContent: x.raised + " / " + engine.settings.maxLevelsPerTurn }), el("td", { className: "l", textContent: x.directive ? "used" : "–" }), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag bad", textContent: "Crisis through turn " + x.crisisUntil + (Object.keys(x.causes || {}).length ? " (" + Object.keys(x.causes).map((k) => SunEngine.CAUSE_LABEL[k] || k).join(", ") + ")" : "") + (x.occupiedBy ? " · occupied by " + cname(x.occupiedBy) : "") }) : "–", x.crisis ? el("button", { className: "light", textContent: "End crisis", title: "Dais ruling: the cause has stopped", onclick: () => { try { commit({ type: "endCrisis", c }); } catch (e) { alert(e.message); } } }) : null, x.occupiedBy ? el("button", { className: "light", textContent: cname(x.occupiedBy) + " has left", onclick: () => { try { commit({ type: "withdraw", c }); } catch (e) { alert(e.message); } } }) : null)));
+    t.append(el("tr", {}, el("td", { className: "l" }, SunCodes.flagEl(c), " " + cname(c)), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l" }, sent.has(c) ? el("span", { className: "tag ok", textContent: sent.get(c) + " code(s)" }) : el("span", { className: "tag warn", textContent: "nothing yet" }), devs.has(c) ? el("span", { className: "hint", textContent: " · device " + [...devs.get(c)].join(", ") }) : null, devs.get(c)?.size > 1 ? el("span", { className: "tag warn", style: "margin-left:6px", textContent: devs.get(c).size + " devices" }) : null), el("td", { className: "l", textContent: x.owed || "–" }), el("td", { className: "l" }, paid), el("td", { className: "l", textContent: x.raised + " / " + engine.settings.maxLevelsPerTurn }), el("td", { className: "l", textContent: x.directive ? "used" : "–" }), el("td", { className: "l" }, x.crisis ? el("span", { className: "tag bad", textContent: "Crisis through turn " + x.crisisUntil + (Object.keys(x.causes || {}).length ? " (" + Object.keys(x.causes).map((k) => SunEngine.CAUSE_LABEL[k] || k).join(", ") + ")" : "") + (x.occupiedBy ? " · occupied by " + cname(x.occupiedBy) : "") }) : "–", x.crisis ? el("button", { className: "light", textContent: "End crisis", title: "Dais ruling: the cause has stopped", onclick: () => { try { commit({ type: "endCrisis", c }); } catch (e) { alert(e.message); } } }) : null, x.occupiedBy ? el("button", { className: "light", textContent: cname(x.occupiedBy) + " has left", onclick: () => { try { commit({ type: "withdraw", c }); } catch (e) { alert(e.message); } } }) : null)));
   }
   const notes = el("ul", { className: "notes" }, ...st.notes.slice(-15).reverse().map((n) => el("li", { textContent: n })));
   const rows = [];
@@ -409,6 +409,8 @@ function inboxView() {
       if (r.status === "expired") r.error = "No matching trade from " + cname(slip.to) + " came in before trading closed.";
       return r;
     }
+    const lock = x.live && devHold(slip.c, x.dev || "?");
+    if (lock) { r.status = lock; r.error = lock === "held" ? "New device " + (x.dev || "?") + ", waiting for your OK." : "Device " + (x.dev || "?") + " is blocked for " + cname(slip.c) + "."; return r; }
     if (slip.turn < st.turn) { r.status = "old"; return r; }
     if (slip.turn > st.turn) { r.status = "error"; r.error = "Made for turn " + slip.turn + ", but it's turn " + st.turn + "."; return r; }
     const need = PHASE_ORDER.indexOf(SunEngine.SLIP_PHASE[slip.kind]), now = PHASE_ORDER.indexOf(st.phase);
@@ -450,7 +452,8 @@ function intake(rows, source, opts = {}) {
       found++;
       let sid = code; try { sid = SunEngine.parseSlip(code)?.id || code; } catch {}
       if (known.has(sid)) continue; known.add(sid);
-      inbox().push({ sid, code, emails: mails, who: opts.live ? "live" : who.slice(0, 80), live: !!opts.live || undefined, got: new Date().toISOString() }); added++;
+      inbox().push({ sid, code, emails: mails, who: opts.live ? "live" : who.slice(0, 80), live: !!opts.live || undefined, dev: opts.live ? opts.dev || "?" : undefined, got: new Date().toISOString() }); added++;
+      if (opts.live) noteDevice(code, opts.dev || "?");
     }
   }
   if (opts.live) { if (added) { save(); if (autoApply()) applyReady(); else render(); } return added; }
@@ -489,10 +492,10 @@ document.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0];
 // Countries that sent anything this turn (from the inbox), with how many codes.
 function sentBy(st) {
   const m = new Map();
-  for (const r of inboxView()) if (r.slip && r.slip.turn === st.turn && r.status !== "other" && r.status !== "fake") m.set(r.c, (m.get(r.c) || 0) + 1);
+  for (const r of inboxView()) if (r.slip && r.slip.turn === st.turn && r.status !== "other" && !["fake", "held", "blocked"].includes(r.status)) m.set(r.c, (m.get(r.c) || 0) + 1);
   return m;
 }
-const INBOX_TAG = { ready: ["Ready", "accent"], waiting: ["Waiting for its phase", "info"], done: ["Applied ✓", "ok"], partner: ["Waiting for partner", "warn"], expired: ["Trade expired", "bad"], error: ["Can't apply", "bad"], late: ["Too late", "bad"], fake: ["Wrong sender", "bad"], bad: ["Damaged code", "bad"], old: ["Earlier turn", "info"], other: ["Other class", "info"] };
+const INBOX_TAG = { ready: ["Ready", "accent"], waiting: ["Waiting for its phase", "info"], done: ["Applied ✓", "ok"], partner: ["Waiting for partner", "warn"], expired: ["Trade expired", "bad"], error: ["Can't apply", "bad"], late: ["Too late", "bad"], fake: ["Wrong sender", "bad"], held: ["New device", "warn"], blocked: ["Blocked device", "bad"], bad: ["Damaged code", "bad"], old: ["Earlier turn", "info"], other: ["Other class", "info"] };
 const FILTERS = [["todo", "Needs a look"], ["now", "This turn"], ["all", "Everything"]];
 let inboxFilter = "now";
 function renderInbox(st) {
@@ -502,19 +505,21 @@ function renderInbox(st) {
   const ready = count("ready");
   $("applyBtn").disabled = !ready; $("applyBtn").textContent = ready ? "Apply " + ready + " ready code" + (ready > 1 ? "s" : "") : "Nothing ready to apply";
   $("applyHint").textContent = count("waiting") ? count("waiting") + " waiting for a later phase" : "";
-  const problems = rows.filter((r) => ["error", "late", "fake", "bad", "expired"].includes(r.status) && (!r.slip || r.slip.turn === st.turn));
+  const problems = rows.filter((r) => ["error", "late", "fake", "held", "bad", "expired"].includes(r.status) && (!r.slip || r.slip.turn === st.turn));
   $("inboxSum").replaceChildren(...(problems.length ? [el("div", { className: "msg bad", textContent: problems.length + " code(s) can't be applied. Read them out so those players can fix their plan and send again." })] : []));
   $("inboxCount").textContent = rows.length ? rows.filter((r) => r.slip?.turn === st.turn).length + " this turn · " + rows.length + " in all" : "";
   $("inboxFilter").replaceChildren(...FILTERS.map(([v, t]) => el("button", { type: "button", className: inboxFilter === v ? "on" : "", textContent: t, onclick: () => { inboxFilter = v; renderInbox(view.state); } })));
-  const shown = rows.map((r, i) => ({ r, i })).filter(({ r }) => inboxFilter === "all" ? true : inboxFilter === "todo" ? ["error", "late", "fake", "bad", "expired", "ready", "partner"].includes(r.status) && (!r.slip || r.slip.turn === st.turn) : (!r.slip || r.slip.turn === st.turn) && r.status !== "other").reverse();
+  const shown = rows.map((r, i) => ({ r, i })).filter(({ r }) => inboxFilter === "all" ? true : inboxFilter === "todo" ? ["error", "late", "fake", "held", "bad", "expired", "ready", "partner"].includes(r.status) && (!r.slip || r.slip.turn === st.turn) : (!r.slip || r.slip.turn === st.turn) && r.status !== "other").reverse();
+  const devs = devicesThisTurn(st);
   $("inboxRows").replaceChildren(...(shown.length ? shown.map(({ r }) => {
     const [label, cls] = INBOX_TAG[r.status] || [r.status, "info"];
     const actions = [];
+    if (r.status === "held") actions.push(el("button", { className: "go", type: "button", textContent: "Approve device", onclick: () => devSet(r.c, r.dev || "?", "ok") }), el("button", { className: "light", type: "button", textContent: "Block", onclick: () => devSet(r.c, r.dev || "?", "block") }));
     if (r.status === "fake") actions.push(el("button", { className: "light", type: "button", textContent: "Apply anyway", onclick: () => { try { commit({ ...r.ev }); } catch (e) { alert(e.message); } } }));
-    if (["bad", "error", "late", "old", "other", "expired"].includes(r.status)) actions.push(el("button", { className: "light", type: "button", textContent: "Remove", onclick: () => { game.inbox = inbox().filter((x) => x.sid !== r.sid); save(); render(); } }));
+    if (["bad", "error", "late", "old", "other", "expired", "blocked"].includes(r.status)) actions.push(el("button", { className: "light", type: "button", textContent: "Remove", onclick: () => { game.inbox = inbox().filter((x) => x.sid !== r.sid); save(); render(); } }));
     return el("tr", { className: r.status === "done" ? "done" : "" },
       el("td", {}, el("span", { className: "tag " + cls, textContent: label })),
-      el("td", {}, r.c ? SunCodes.flagEl(r.c) : "", " ", el("b", { textContent: r.c ? cname(r.c) : "?" }), el("div", { className: "hint", textContent: r.who || (r.emails || [])[0] || "" })),
+      el("td", {}, r.c ? SunCodes.flagEl(r.c) : "", " ", el("b", { textContent: r.c ? cname(r.c) : "?" }), r.live ? el("span", { className: "hint", textContent: " · device " + (r.dev || "?") }) : null, r.c && r.live && (devs.get(r.c)?.size || 0) > 1 ? el("span", { className: "tag warn", style: "margin-left:6px", textContent: devs.get(r.c).size + " devices" }) : null, el("div", { className: "hint", textContent: r.live ? "live" : r.who || (r.emails || [])[0] || "" })),
       el("td", {}, r.ev ? describe(r.ev) : el("code", { textContent: r.code.slice(0, 60) }), r.slip?.kind === "DIR" && r.slip.say ? el("div", { className: "hint", textContent: "“" + r.slip.say + "”" }) : null, r.error ? el("div", { style: (r.status === "waiting" ? "color:var(--muted)" : "color:var(--bad)") + ";font-size:13px", textContent: r.error }) : null),
       el("td", { className: "r" }, ...actions));
   }) : [el("tr", {}, el("td", { className: "hint", textContent: "Nothing here yet. Paste the Form responses (Ctrl+V) when students have sent their plans." }))]));
@@ -729,7 +734,7 @@ function liveMsg(m) {
       }
       if (slip?.id) ids.push(slip.id); // dropped codes get no receipt, so the Planner sends them again later
     }
-    if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true });
+    if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true, dev: devOf(m) });
     if (ids.length) SunNet.send({ t: "got", ids });
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }
@@ -767,6 +772,53 @@ $("pinToggle").onclick = () => {
   else { const P = {}; for (const c of sorted()) P[c] = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000)); game.config.pins = P; }
   save(); render();
 };
+// ---------- devices ----------
+// Each Planner has its own device ID (4 hex digits, shown on its live card). With the lock on, the first laptop that
+// sends live codes for a country is that country's laptop: codes from any other one wait in the inbox for your OK.
+// game.config.devices = { ISO: [{ dev, ok, blocked, firstSeen }] }. Older Planners send no ID: they show as device "?".
+const devOf = (m) => (typeof m.dev === "string" && /^[0-9a-z]{1,12}$/i.test(m.dev) ? m.dev.toLowerCase() : "?");
+const devLock = () => game.config.devLock !== false;
+const devList = (c) => ((game.config.devices ||= {})[c] ||= []);
+const slipC = (code) => String(code).trim().split("|")[4] || ""; // the country, even when the code doesn't check out
+function noteDevice(code, dev) {
+  const c = slipC(code);
+  if (!game.config.countries[c]) return;
+  const L = devList(c); if (L.some((d) => d.dev === dev)) return;
+  L.push({ dev, ok: dev !== "?" && !L.some((d) => d.ok), firstSeen: new Date().toISOString() });
+}
+// null when the code may go on, "held" when it waits for the teacher, "blocked" when the teacher said no.
+function devHold(c, dev) {
+  const d = (game.config.devices?.[c] || []).find((x) => x.dev === dev);
+  if (d?.blocked) return "blocked";
+  return devLock() && !d?.ok ? "held" : null;
+}
+// Live devices each country sent codes from this turn (held ones too: that's the point).
+function devicesThisTurn(st) {
+  const m = new Map();
+  for (const r of inboxView()) if (r.live && r.c && r.slip?.turn === st.turn && r.status !== "other") { if (!m.has(r.c)) m.set(r.c, new Set()); m.get(r.c).add(r.dev || "?"); }
+  return m;
+}
+function devSet(c, dev, how) {
+  const L = devList(c); let d = L.find((x) => x.dev === dev);
+  if (!d && how !== "remove") { d = { dev, firstSeen: new Date().toISOString() }; L.push(d); }
+  if (how === "ok") { d.ok = true; d.blocked = false; }
+  if (how === "block") { d.ok = false; d.blocked = true; game.inbox = inbox().filter((x) => !(x.live && (x.dev || "?") === dev && slipC(x.code) === c && !view.state.usedSlips[x.sid])); }
+  if (how === "remove") game.config.devices[c] = L.filter((x) => x.dev !== dev);
+  if (how === "reset") game.config.devices[c] = [];
+  ivCache = { view: null, n: -1, rows: [] }; save();
+  if (how === "ok" && autoApply()) applyReady(); else render();
+}
+function renderDevices() {
+  $("devLock").checked = devLock();
+  const D = game.config.devices || {}, cs = sorted().filter((c) => D[c]?.length);
+  $("devList").replaceChildren(cs.length ? el("table", {}, ...cs.map((c) => el("tr", {}, el("td", { className: "l" }, SunCodes.flagEl(c), " " + cname(c)),
+    el("td", { className: "l" }, ...D[c].map((d) => el("span", { style: "margin-right:10px;white-space:nowrap" },
+      el("b", { className: "num", textContent: d.dev }), " ", el("span", { className: "tag " + (d.blocked ? "bad" : d.ok ? "ok" : "warn"), textContent: d.blocked ? "blocked" : d.ok ? "approved" : "waiting" }), " ",
+      d.ok ? null : el("button", { className: "light", type: "button", textContent: "Approve", onclick: () => devSet(c, d.dev, "ok") }),
+      el("button", { className: "light", type: "button", textContent: "Remove", title: "Forget this device. With the lock on, the next laptop that sends for " + cname(c) + " needs your OK.", onclick: () => devSet(c, d.dev, "remove") })))),
+    el("td", { className: "r" }, el("button", { className: "light", type: "button", textContent: "Reset", title: "Forget every device for " + cname(c) + ": the next laptop to send becomes its device.", onclick: () => devSet(c, null, "reset") }))))) : el("p", { className: "hint", textContent: "No live codes yet. Each country's first laptop shows up here." }));
+}
+$("devLock").onchange = () => { game.config.devLock = $("devLock").checked; ivCache = { view: null, n: -1, rows: [] }; save(); if (autoApply()) applyReady(); else render(); };
 $("pinPrint").onclick = () => {
   const P = game.config.pins || {}; const w = window.open("", "_blank"); if (!w) { alert("Pop-ups are blocked. Copy the table instead."); return; }
   w.document.write("<title>SUN PINs " + period + "</title><style>body{font:16px system-ui;margin:20px}div{display:inline-block;width:30%;border:1px dashed #999;padding:10px;margin:4px;box-sizing:border-box}b{font-size:22px}</style>" + sorted().map((c) => "<div>" + cname(c) + "<br><small>" + (game.config.countries[c].player || "") + "</small><br>PIN <b>" + (P[c] || "") + "</b></div>").join(""));
