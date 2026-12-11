@@ -1,0 +1,132 @@
+// SUN world map: works offline, in the style of a strategy game. One bright land color, a deep sea, borders,
+// labels, and the dais's own edits on top: region names, who holds a region, markers and drawn areas.
+//
+// SunMap.draw(host, {
+//   codes, fill(c), label(c), title(c), onPick(c), selected, mine, badge(c),
+//   edits: { regions: { ISO: { label, holder } }, markers: [{ id, x, y, type, label, owner }], areas: [{ id, pts, label, owner }] },
+//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …]
+// })
+(function (root) {
+  const NS = "http://www.w3.org/2000/svg";
+  const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
+  const DOT = new Set(["FSM", "ISR", "CUB"]); // too small to click: a round marker on top
+  const LAND = "#8fdc5a", BORDER = "#2d5a1f";
+  const MARKERS = {
+    capital: ["★", "Capital"], city: ["🏙️", "City"], base: ["🛡️", "Military base"], army: ["⚔️", "Army"], fleet: ["⚓", "Fleet"],
+    air: ["✈️", "Airfield"], factory: ["🏭", "Industry"], oil: ["🛢️", "Oil"], mine: ["⛏️", "Mine"], farm: ["🌾", "Farmland"],
+    science: ["🔬", "Science"], disaster: ["⚠️", "Disaster"], flag: ["🚩", "Claim"], note: ["📍", "Note"],
+  };
+
+  function draw(host, o = {}) {
+    const M = root.SUN_MAP, codes = o.codes || Object.keys(M.countries), E = o.edits || {};
+    const regions = E.regions || {};
+    const svg = mk("svg", { viewBox: (host._vb || [0, 0, M.w, M.h]).join(" "), class: "sunmap", role: "img", "aria-label": "World map" });
+    const defs = mk("defs");
+    defs.innerHTML = '<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#174f78"/><stop offset="1" stop-color="#0d3554"/></linearGradient>' +
+      '<pattern id="held" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="none"/><line x1="0" y1="0" x2="0" y2="7" stroke="#163b10" stroke-width="2.2" stroke-opacity=".55"/></pattern>' +
+      '<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="2.2" flood-color="#fff" flood-opacity=".9"/></filter>';
+    svg.append(defs);
+    svg.append(mk("rect", { x: -2000, y: -2000, width: M.w + 4000, height: M.h + 4000, fill: "url(#sea)", class: "sea" }));
+    const grat = mk("g", { class: "grat" });
+    for (let x = 50; x < M.w; x += 50) grat.append(mk("line", { x1: x, y1: 0, x2: x, y2: M.h }));
+    for (let y = 50; y < M.h; y += 50) grat.append(mk("line", { x1: 0, y1: y, x2: M.w, y2: y }));
+    svg.append(grat);
+    svg.append(mk("path", { d: M.bg, class: "land", fill: o.bgFill || LAND, stroke: BORDER }));
+    const labels = mk("g", { class: "labels" }), over = mk("g", { class: "over" });
+    for (const c of codes) {
+      const x = M.countries[c]; if (!x) continue;
+      const g = mk("g", { class: "ctry" + (c === o.selected ? " sel" : "") + (c === o.mine ? " mine" : ""), tabindex: o.onPick ? 0 : null, "data-c": c });
+      const fill = o.fill ? o.fill(c) : LAND;
+      g.append(mk("path", { d: x.d, fill, stroke: BORDER }));
+      if (DOT.has(c)) g.append(mk("circle", { cx: x.c[0], cy: x.c[1], r: c === "FSM" ? 8 : 5, fill, class: "dot", stroke: BORDER }));
+      const held = regions[c]?.holder;
+      if (held && held !== c) g.append(mk("path", { d: x.d, fill: "url(#held)", class: "heldfill" }));
+      const t = mk("title"); t.textContent = (o.title ? o.title(c) : c) + (held && held !== c ? "\nHeld by " + (o.nameOf ? o.nameOf(held) : held) : ""); g.append(t);
+      if (o.onPick) { g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onPick(c); }); g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.onPick(c); } }); }
+      svg.append(g);
+      const custom = regions[c]?.label;
+      const label = custom || (o.label ? o.label(c) : c);
+      if (label) {
+        const tx = mk("text", { x: x.c[0], y: x.c[1] + (DOT.has(c) ? -11 : 4), class: "lbl" + (c === o.mine ? " mine" : "") });
+        tx.textContent = label; labels.append(tx);
+        if (held && held !== c) { const h = mk("text", { x: x.c[0], y: x.c[1] + 15, class: "lbl held" }); h.textContent = "held by " + held; labels.append(h); }
+      }
+      const b = o.badge ? o.badge(c) : null;
+      if (b) {
+        const bx = mk("g", { class: "badge " + (b.cls || ""), transform: "translate(" + (x.c[0] + 12) + "," + (x.c[1] - 12) + ")" });
+        bx.append(mk("circle", { r: 7.5 })); const bt = mk("text", { y: 3.3 }); bt.textContent = b.text; bx.append(bt); labels.append(bx);
+      }
+    }
+    for (const a of E.areas || []) {
+      if (!a.pts || a.pts.length < 3) continue;
+      const g = mk("g", { class: "area" + (o.onArea ? " click" : "") });
+      g.append(mk("polygon", { points: a.pts.map((p) => p.join(",")).join(" ") }));
+      const cx = a.pts.reduce((t, p) => t + p[0], 0) / a.pts.length, cy = a.pts.reduce((t, p) => t + p[1], 0) / a.pts.length;
+      if (a.label || a.owner) { const t = mk("text", { x: cx, y: cy + 4, class: "lbl area-lbl" }); t.textContent = (a.label || "") + (a.owner ? " (" + a.owner + ")" : ""); g.append(t); }
+      const tt = mk("title"); tt.textContent = (a.label || "Area") + (a.owner ? " · " + (o.nameOf ? o.nameOf(a.owner) : a.owner) : ""); g.append(tt);
+      if (o.onArea) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onArea(a); });
+      over.append(g);
+    }
+    svg.append(over, labels);
+    const pins = mk("g", { class: "pins" });
+    for (const m of E.markers || []) {
+      const [icon, kind] = MARKERS[m.type] || MARKERS.note;
+      const g = mk("g", { class: "pin" + (o.onMarker ? " click" : "") + (o.dragMarkers ? " drag" : ""), transform: "translate(" + m.x + "," + m.y + ")" });
+      g.append(mk("circle", { r: 8.5 }));
+      const t = mk("text", { y: 4, class: "icon" }); t.textContent = icon; g.append(t);
+      if (m.label) { const l = mk("text", { y: 19, class: "lbl pinlbl" }); l.textContent = m.label; g.append(l); }
+      const tt = mk("title"); tt.textContent = kind + (m.label ? ": " + m.label : "") + (m.owner ? " · " + (o.nameOf ? o.nameOf(m.owner) : m.owner) : ""); g.append(tt);
+      if (o.onMarker) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onMarker(m); });
+      if (o.dragMarkers) g.addEventListener("pointerdown", (e) => startDrag(e, svg, g, m, o));
+      pins.append(g);
+    }
+    svg.append(pins);
+    if (o.draft && o.draft.length) {
+      const d = mk("g", { class: "draft" });
+      d.append(mk("polyline", { points: o.draft.map((p) => p.join(",")).join(" ") }));
+      for (const p of o.draft) d.append(mk("circle", { cx: p[0], cy: p[1], r: 3 }));
+      svg.append(d);
+    }
+    if (o.onMap) svg.addEventListener("click", (e) => { if (svg._dragged) return; const [x, y] = toMap(svg, e); o.onMap(x, y, e); });
+    attachZoom(host, svg);
+    host.replaceChildren(zoomButtons(host, svg));
+    return svg;
+  }
+  function toMap(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(q.x), Math.round(q.y)]; }
+  function startDrag(e, svg, g, m, o) {
+    e.stopPropagation(); e.preventDefault();
+    let moved = false; g.setPointerCapture?.(e.pointerId);
+    const move = (ev) => { const [x, y] = toMap(svg, ev); moved = true; g.setAttribute("transform", "translate(" + x + "," + y + ")"); };
+    const up = (ev) => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); if (moved) { svg._dragged = true; setTimeout(() => svg._dragged = false, 50); const [x, y] = toMap(svg, ev); o.onMarkerMove?.(m, x, y); } };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+  }
+  // Wheel or pinch to zoom, drag to pan. The view is kept on the host, so redraws keep the same zoom.
+  function attachZoom(host, svg) {
+    const M = root.SUN_MAP;
+    const set = (vb) => { const w = Math.max(80, Math.min(M.w, vb[2])), h = w * M.h / M.w; const x = Math.max(-40, Math.min(M.w - w + 40, vb[0])), y = Math.max(-40, Math.min(M.h - h + 40, vb[1])); host._vb = [x, y, w, h].map((v) => Math.round(v * 10) / 10); svg.setAttribute("viewBox", host._vb.join(" ")); };
+    svg._zoom = (f, cx, cy) => { const vb = host._vb || [0, 0, M.w, M.h]; const w = vb[2] * f, h = vb[3] * f; cx ??= vb[0] + vb[2] / 2; cy ??= vb[1] + vb[3] / 2; set([cx - (cx - vb[0]) * f, cy - (cy - vb[1]) * f, w, h]); };
+    svg._reset = () => { host._vb = null; svg.setAttribute("viewBox", "0 0 " + M.w + " " + M.h); };
+    svg.addEventListener("wheel", (e) => { e.preventDefault(); const [x, y] = toMap(svg, e); svg._zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, x, y); }, { passive: false });
+    let drag = null;
+    svg.addEventListener("pointerdown", (e) => { if (e.button !== 0 || e.target.closest(".pin.drag")) return; drag = { x: e.clientX, y: e.clientY, vb: (host._vb || [0, 0, M.w, M.h]).slice(), moved: false }; });
+    svg.addEventListener("pointermove", (e) => {
+      if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      drag.moved = true; svg.classList.add("panning");
+      const s = drag.vb[2] / svg.getBoundingClientRect().width; set([drag.vb[0] - dx * s, drag.vb[1] - dy * s, drag.vb[2], drag.vb[3]]);
+    });
+    const end = () => { if (drag?.moved) { svg._dragged = true; setTimeout(() => svg._dragged = false, 50); } drag = null; svg.classList.remove("panning"); };
+    svg.addEventListener("pointerup", end); svg.addEventListener("pointerleave", end);
+  }
+  function zoomButtons(host, svg) {
+    const d = document.createElement("div"); d.className = "zoombtns";
+    for (const [t, f, title] of [["+", () => svg._zoom(1 / 1.4), "Zoom in"], ["−", () => svg._zoom(1.4), "Zoom out"], ["⟲", () => svg._reset(), "Whole world"]]) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.title = title; b.onclick = f; d.append(b);
+    }
+    const wrap = document.createElement("div"); wrap.className = "mapbox"; wrap.append(svg, d);
+    return wrap;
+  }
+  // A light-to-dark scale for "color by resource".
+  function scale(v, max, hue = 95) { if (!max) return LAND; const t = Math.max(0, Math.min(1, v / max)); return `hsl(${hue} ${55 + 25 * t}% ${82 - 42 * t}%)`; }
+  root.SunMap = { draw, scale, MARKERS, LAND };
+})(typeof globalThis !== "undefined" ? globalThis : this);

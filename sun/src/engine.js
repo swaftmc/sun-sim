@@ -1,0 +1,455 @@
+// SUN dais engine. Pure, event-sourced: state = replay(config, events). Every rule lives here.
+// Rule citations refer to sun-rules-draft.md (Draft 3). Open gaps are settings, never hard-coded guesses.
+(function (root) {
+  const TRADABLE = ["E", "G", "F", "T", "D"];
+  const ALL = ["E", "G", "F", "T", "D", "W", "L"];
+  const ENGINES = { E: ["L", "T"], G: ["T", "W"], F: ["L", "E"], T: ["E", "W"], D: ["T", "W"] }; // rules §2
+  const LABEL = { E: "Energy", G: "Manufactured goods", F: "Food", T: "Technology", D: "Military", W: "Manpower", L: "Land use" };
+  const PHASES = ["NEWS", "TRADE", "MAINT", "SPEND"]; // Tillotson, Dec 10: news and income, trading, spending (maintenance is skipped as a stage when automatic)
+  const PHASE_LABEL = { NEWS: "News and income", TRADE: "Trading", MAINT: "Maintenance", SPEND: "Spending (upgrades, directives, resolutions)", SETUP: "Setup", OVER: "Game over" };
+  const SLIP_PHASE = { TRD: "TRADE", MNT: "MAINT", OFR: "SPEND", DIR: "SPEND", UPG: "SPEND" };
+  const VETO = ["USA", "GBR", "FRA", "RUS", "CHN"]; // Note 103
+
+  // Settings that cover gaps in the rules. Defaults are flagged in the UI; Tillotson decides.
+  const DEFAULT_SETTINGS = {
+    turns: 9,                     // Note 97
+    crisisCycles: 2,              // Tillotson, Dec 10: a country pulls out of crisis on its own after 2 cycles
+    maxLevel: 20,                 // Note 27
+    maxLevelsPerTurn: 2,          // Notes 106–107
+    ghgLimit: 750,                // Note A7 (was 125, Note 89)
+    ghgRemovedPerTurn: 10,        // Notes 90–91
+    ghgStart: 0,                  // GAP: starting total not stated
+    ghgFloorZero: true,           // Tillotson, Dec 9: "The total cannot go below 0."
+    ghgRemoveAt: "MAINT",         // Tillotson, Dec 9: gas is added and removed in the Maintenance phase
+    skipTurn1Production: false,   // Tillotson, Dec 9: "we are essentially going to start with a production round"
+    startEmpty: false,            // Tillotson, Dec 10: countries open with the weighting app's starting numbers
+    crisisHalvesWL: false,        // Tillotson, Dec 9: Manpower and Land use fill all the way each turn, crisis or not
+    maintRequireEach: true,       // Note 73 "each needs to cover some" read as at least 1 of each; GAP: minimum not stated
+    landRule: true,               // Tillotson, Dec 9: allowed, but spending all Land use 2 turns in a row causes a crisis
+    autoMaint: true,              // Note A8: the dais draws maintenance itself, Food then goods, alternating
+    enforcePhases: true,
+  };
+
+  // Note A8: draw Food, goods, Food, goods… one unit at a time until the cost is paid. When one runs out, the rest
+  // comes from the other. Returns null if the country can't pay (GAP: whether a partial payment is still taken).
+  // Tillotson, Dec 9: draw Food, goods, Food, goods… "If either consumer goods or food runs out prematurely, you are
+  // cooked and you go into crisis mode." Tokens already drawn are still taken. Returns { pay, ok }.
+  function maintDraw(owed, F, G) {
+    const pay = { F: 0, G: 0 };
+    for (let i = 0; i < owed; i++) {
+      const k = i % 2 === 0 ? "F" : "G";
+      if (pay[k] >= (k === "F" ? F : G)) return { pay, ok: false };
+      pay[k]++;
+    }
+    return { pay, ok: true };
+  }
+  const median = (lv) => { const v = Object.keys(ENGINES).map((k) => lv[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const half = (n) => Math.floor(n / 2); // Note 119: round down
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const amountsText = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => v + " " + LABEL[k]).join(", ") || "nothing";
+
+  function parseAmounts(s) {
+    const o = {};
+    if (!s) return o;
+    for (const part of s.split(",")) {
+      const m = /^([EGFTDWL])(\d{1,6})$/.exec(part.trim());
+      if (!m) throw Error("Bad amount '" + part + "' on the slip.");
+      o[m[1]] = (o[m[1]] || 0) + Number(m[2]);
+    }
+    return o;
+  }
+
+  // Short check value for codes (FNV-1a, 4 base-36 characters). It catches codes that were cut off or edited by
+  // accident when copied through Teams or Forms. It is not a password: anyone with the Planner can make one.
+  function check4(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return ((h >>> 0) % 1679616).toString(36).toUpperCase().padStart(4, "0");
+  }
+
+  // SUN1|KIND|PERIOD|TURN|ISO3|ID|k=v;k=v[|CHECK]   (the check is optional, so older Planner codes still work)
+  // pinFor(iso3) gives a country's PIN when the dais uses PINs: a code made with the PIN is marked signed.
+  function parseSlip(raw, pinFor) {
+    let text = String(raw).trim(), signed = false;
+    const p = text.split("|");
+    if (p[0] !== "SUN1" || (p.length !== 7 && p.length !== 8)) return null;
+    if (p.length === 8) {
+      const base = p.slice(0, 7).join("|"), ck = p[7].toUpperCase(), pin = pinFor ? pinFor(p[4]) : "";
+      if (pin && check4(base + "#" + pin) === ck) signed = true;
+      else if (check4(base) !== ck) throw Error(pin ? "This code doesn't match " + p[4] + "'s PIN, or it was changed on the way." : "This code was changed or cut off on the way. Ask the player to send it again from the Planner.");
+      p.pop(); text = base;
+    }
+    const [, kind, period, turn, c, id, body] = p;
+    if (!SLIP_PHASE[kind]) throw Error("Unknown slip type " + kind + ".");
+    const f = {};
+    for (const kv of body.split(";")) { const i = kv.indexOf("="); if (i > 0) f[kv.slice(0, i)] = kv.slice(i + 1); }
+    const slip = { kind, period, turn: Number(turn), c, id, raw: text, signed };
+    if (kind === "TRD") Object.assign(slip, { to: f.to, give: parseAmounts(f.give), get: parseAmounts(f.get) });
+    if (kind === "MNT") Object.assign(slip, { pay: parseAmounts(f.pay) });
+    if (kind === "OFR") Object.assign(slip, { res: Number(f.res), give: parseAmounts(f.give) });
+    if (kind === "DIR") { // say = the student's description (Tillotson, Dec 10), URL-encoded with + for spaces
+      let say = ""; try { say = decodeURIComponent((f.say || "").replace(/\+/g, " ")); } catch { say = (f.say || "").replace(/\+/g, " "); }
+      Object.assign(slip, { with: (f.with || "").split(",").filter(Boolean), give: parseAmounts(f.give), say });
+    }
+    if (kind === "UPG") Object.assign(slip, { eng: f.eng, from: Number(f.from), to: Number(f.to), pay: parseAmounts(f.pay) });
+    return slip;
+  }
+
+  function create(config) {
+    const S = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
+    const codes = Object.keys(config.countries);
+    const cname = (c) => config.countries[c]?.name || c;
+
+    function initial() {
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
+      for (const c of codes) {
+        const cc = config.countries[c];
+        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units || 0));
+        const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
+        st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
+      }
+      return st;
+    }
+
+    const need = (cond, msg) => { if (!cond) throw Error(msg); };
+    const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
+    function spend(st, c, amounts, why) {
+      const h = country(st, c).hold;
+      for (const [k, n] of Object.entries(amounts)) {
+        need(Number.isSafeInteger(n) && n >= 0, "Amounts must be whole numbers.");
+        need(h[k] >= n, cname(c) + " holds only " + h[k] + " " + LABEL[k] + (why ? " (" + why + ")" : "") + ".");
+      }
+      for (const [k, n] of Object.entries(amounts)) h[k] -= n;
+    }
+    const give = (st, c, amounts) => { const h = country(st, c).hold; for (const [k, n] of Object.entries(amounts)) h[k] += n; };
+    function phaseIs(st, ph, ev) { if (S.enforcePhases && !ev.override) need(st.phase === ph, "This can only happen in the " + PHASE_LABEL[ph] + " phase. It's now " + PHASE_LABEL[st.phase] + "."); }
+    function checkSlip(st, slip, ev) {
+      need(!st.usedSlips[slip.id], "This slip (" + slip.id + ") was already used.");
+      if (config.period) need(slip.period === config.period, "This slip is for " + slip.period + ", not " + config.period + ".");
+      need(slip.turn === st.turn, "This slip is for turn " + slip.turn + ". It's turn " + st.turn + ".");
+      if (ev.cards) need(ev.cards[0] === slip.c, "The slip belongs to " + cname(slip.c) + ", but the card scanned was " + cname(ev.cards[0]) + ".");
+      phaseIs(st, SLIP_PHASE[slip.kind], ev);
+    }
+
+    // Crisis (Tillotson, Dec 10): a country pulls out on its own after 2 cycles. It loses half its tokens once, when
+    // the crisis begins; it stays in crisis for the rest of that turn and the next 2 turns (halved production in both);
+    // it is out at the start of the turn after that. A new cause while in crisis doesn't extend it. Causes are kept
+    // only as labels for the log. Example: enters in 2026 → in crisis 2031 and 2036 → out in 2041.
+    const CAUSE = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
+    function enterCrisis(st, c, why, cause = "dais") {
+      const x = country(st, c);
+      const running = x.crisis > 0;
+      x.causes[cause] = true;
+      if (!running) {
+        x.crisis = 1; x.crisisFrom = st.turn; x.crisisUntil = st.turn + S.crisisCycles;
+        for (const k of ALL) if (S.crisisHalvesWL || (k !== "W" && k !== "L")) x.hold[k] = half(x.hold[k]); // Notes 65, 67; once
+      }
+      x.crisisLog.push({ turn: st.turn, why, cause, continued: running || undefined });
+      st.notes.push(cname(c) + (running ? " is already in crisis (it ends after turn " + x.crisisUntil + "): " : " is in crisis until the end of turn " + x.crisisUntil + ": ") + why + ".");
+    }
+    function endCause(st, c, cause) { delete country(st, c).causes[cause]; } // a label only; the crisis runs its 2 cycles
+    function endCrisis(st, c, why) {
+      const x = country(st, c); if (!x.crisis) return;
+      x.crisis = 0; x.causes = {}; x.crisisUntil = null;
+      x.crisisLog.push({ turn: st.turn, ended: true, why: "out of crisis: " + why }); st.notes.push(cname(c) + " is out of crisis (" + why + ").");
+    }
+
+    function produce(st) {
+      for (const c of codes) {
+        const x = st.countries[c];
+        const halved = x.crisis > 0;
+        for (const k of Object.keys(ENGINES)) x.hold[k] += halved ? half(x.levels[k]) : x.levels[k];
+        // Note 47: Land use and Manpower come back each turn.
+        for (const k of ["W", "L"]) x.hold[k] = halved && S.crisisHalvesWL ? half(x.refill[k]) : x.refill[k];
+      }
+    }
+
+    function endTurnChecks(st) {
+      if (!S.landRule) return;
+      for (const c of codes) {
+        const x = st.countries[c];
+        const all = x.hold.L === 0 && x.refill.L > 0;
+        x.landAllSpent.push(all);
+        const n = x.landAllSpent.length;
+        if (all && n >= 2 && x.landAllSpent[n - 2]) enterCrisis(st, c, "spent all its Land use two turns in a row (environmental disaster)", "land"); // Notes 54–55, Tillotson Dec 9
+        else if (!all) endCause(st, c, "land");
+      }
+    }
+
+    function addGhg(st, n) {
+      st.ghg += n;
+      if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0;
+      if (st.ghg >= S.ghgLimit && !st.lost) { st.lost = true; st.notes.push("Greenhouse gas reached " + st.ghg + ". Everyone loses (Notes 89, 95, A7)."); }
+    }
+
+    function advance(st) {
+      need(st.phase !== "OVER", "The game is over.");
+      if (st.phase === "SETUP" || st.phase === "SPEND") {
+        if (st.phase === "SPEND") endTurnChecks(st);
+        if (st.turn >= S.turns) { st.phase = "OVER"; return; }
+        st.turn += 1; st.phase = "NEWS";
+        for (const c of codes) { const x = st.countries[c]; if (x.crisis && st.turn > x.crisisUntil) endCrisis(st, c, "pulled out on its own after " + S.crisisCycles + " turns"); }
+        for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+        // News and income (Tillotson, Dec 10): production happens as the turn starts.
+        if (!(st.turn === 1 && S.skipTurn1Production)) produce(st);
+        if (S.ghgRemoveAt === "PROD") addGhg(st, -S.ghgRemovedPerTurn);
+        return;
+      }
+      const i = PHASES.indexOf(st.phase);
+      st.phase = PHASES[i + 1];
+      if (st.phase === "MAINT") { for (const o of Object.values(st.offers)) st.notes.push("Trade offer from " + cname(o.c) + " to " + cname(o.to) + " expired with no matching slip."); st.offers = {}; }
+      // Notes 70–71; Tillotson, Dec 9: maintenance is based on overall population, Manpower on ages 18–65.
+      // Uses the config's population units (facts.P) when the starting numbers have them, else Manpower.
+      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * popOf(c, x); }
+      if (st.phase === "MAINT" && S.autoMaint) { // Note A8; Tillotson, Dec 9
+        let used = 0;
+        for (const c of codes) {
+          const x = st.countries[c]; if (!x.owed) { endCause(st, c, "maint"); continue; }
+          const had = x.hold.F + " Food and " + x.hold.G + " Manufactured goods";
+          const { pay, ok } = maintDraw(x.owed, x.hold.F, x.hold.G);
+          x.hold.F -= pay.F; x.hold.G -= pay.G; used += pay.F + pay.G; // drawn tokens are taken either way
+          if (ok) { x.paid = pay; endCause(st, c, "maint"); }
+          else { x.drawn = pay; x.maintFailed = true; enterCrisis(st, c, "could not pay maintenance (owed " + x.owed + ", held " + had + "; " + (pay.F + pay.G) + " drawn before running out)", "maint"); }
+        }
+        // Emissions equal the Food and goods consumed (Notes 92–93); the carbon cycle removes 10 in the same phase.
+        addGhg(st, used - (S.ghgRemoveAt === "MAINT" ? S.ghgRemovedPerTurn : 0));
+        st.phase = "SPEND"; // automatic maintenance happens between Trading and Spending, with no stage of its own
+      } else if (st.phase === "MAINT" && S.ghgRemoveAt === "MAINT") addGhg(st, -S.ghgRemovedPerTurn);
+      if (st.phase === "SPEND" && !S.autoMaint) { // leaving maintenance: anyone who hasn't paid is in crisis (Note 74)
+        for (const c of codes) { const x = st.countries[c]; if (x.owed > 0 && !x.paid && !x.maintFailed) enterCrisis(st, c, "did not pay maintenance (owed " + x.owed + ")", "maint"); }
+      }
+      if (st.phase === "SPEND" && S.ghgRemoveAt === "UPGRADE") addGhg(st, -S.ghgRemovedPerTurn);
+    }
+
+    function apply(st, ev) {
+      switch (ev.type) {
+        case "advance": advance(st); break;
+
+        case "trade": { // A6: a trade goes through automatically when two players propose the identical trade
+          const s = ev.slip;
+          if (s) checkSlip(st, s, ev); else phaseIs(st, "TRADE", ev);
+          const a = s ? s.c : ev.a, b = s ? s.to : ev.b, ga = s ? s.give : ev.give, gb = s ? s.get : ev.get;
+          need(a !== b, "Choose two different countries."); country(st, a); country(st, b);
+          for (const k of [...Object.keys(ga), ...Object.keys(gb)]) need(TRADABLE.includes(k), LABEL[k] + " can't be traded.");
+          need(Object.values(ga).some(Boolean) || Object.values(gb).some(Boolean), "The trade is empty.");
+          if (!s) { spend(st, a, ga); spend(st, b, gb); give(st, b, ga); give(st, a, gb); break; } // dais-typed trade
+          const same = (x, y) => { const ks = new Set([...Object.keys(x), ...Object.keys(y)]); for (const k of ks) if ((x[k] || 0) !== (y[k] || 0)) return false; return true; };
+          const match = Object.values(st.offers).find((o) => o.c === b && o.to === a && same(o.give, gb) && same(o.get, ga));
+          if (match) {
+            spend(st, a, ga, "trade"); spend(st, b, gb, "trade by " + cname(b)); give(st, b, ga); give(st, a, gb);
+            delete st.offers[match.id];
+            st.usedSlips[s.id] = ev.id;
+            st.matched[s.id] = st.matched[match.id] = true; // bookkeeping only: lets the turn code tell both players it went through
+            st.lastTrade = { done: true, a, b, ga, gb, with: match.id };
+          } else {
+            const h = country(st, a).hold;
+            for (const [k, v] of Object.entries(ga)) need(h[k] >= v, cname(a) + " holds only " + h[k] + " " + LABEL[k] + ".");
+            st.offers[s.id] = { id: s.id, c: a, to: b, give: ga, get: gb, event: ev.id };
+            st.usedSlips[s.id] = ev.id;
+            st.lastTrade = { done: false, a, b };
+          }
+          break;
+        }
+        case "cancelOffer": { const o = st.offers[ev.offer]; need(o, "That offer isn't open."); delete st.offers[ev.offer]; break; }
+
+        case "maint": { // Notes 70–75
+          const s = ev.slip; const c = s ? s.c : ev.c; const pay = s ? s.pay : ev.pay;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "MAINT", ev);
+          const x = country(st, c);
+          need(!S.autoMaint, "Maintenance is automatic this game (Note A8). The dais already drew it.");
+          need(!x.paid, cname(c) + " already paid maintenance this turn.");
+          for (const k of Object.keys(pay)) need(k === "F" || k === "G", "Maintenance is paid in Food and Manufactured goods.");
+          const f = pay.F || 0, g = pay.G || 0;
+          need(f + g === x.owed, cname(c) + " owes " + x.owed + " but the payment is " + (f + g) + ".");
+          if (S.maintRequireEach && x.owed >= 2) need(f >= 1 && g >= 1, "Food and Manufactured goods each need to cover some (Note 73).");
+          spend(st, c, pay, "maintenance");
+          x.paid = { F: f, G: g }; endCause(st, c, "maint");
+          addGhg(st, f + g); // Notes 92–93: emissions equal consumption
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+
+        case "upgrade": { // Notes 26, 46, 106–107
+          const s = ev.slip; const c = s ? s.c : ev.c;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const eng = s ? s.eng : ev.eng, to = s ? s.to : ev.to, pay = s ? s.pay : ev.pay;
+          const x = country(st, c); need(ENGINES[eng], "Unknown engine.");
+          const from = x.levels[eng];
+          if (s) need(s.from === from, cname(c) + "'s " + LABEL[eng] + " engine is at level " + from + ", not " + s.from + ". The slip was made from old numbers.");
+          need(to > from && to <= S.maxLevel, "Target level must be above " + from + " and at most " + S.maxLevel + ".");
+          need(x.raised + (to - from) <= S.maxLevelsPerTurn, "That's " + (x.raised + to - from) + " levels this turn for " + cname(c) + " (already raised " + x.raised + "). The limit is " + S.maxLevelsPerTurn + " across all engines.");
+          let cost = 0; for (let l = from + 1; l <= to; l++) cost += l * l;
+          const [a, b] = ENGINES[eng];
+          for (const k of Object.keys(pay)) need(k === a || k === b, LABEL[eng] + " upgrades are paid in " + LABEL[a] + " and " + LABEL[b] + ".");
+          need((pay[a] || 0) >= 1 && (pay[b] || 0) >= 1, "Pay at least 1 " + LABEL[a] + " and 1 " + LABEL[b] + " (Note 46).");
+          need((pay[a] || 0) + (pay[b] || 0) === cost, "The cost is " + cost + ", but the payment is " + ((pay[a] || 0) + (pay[b] || 0)) + ".");
+          spend(st, c, pay, "upgrade");
+          x.levels[eng] = to; x.raised += to - from;
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+
+        case "directive": { // Notes 31–41, 121–123. Resources are held until the dais rules.
+          const s = ev.slip; const c = s ? s.c : ev.c;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const mine = st.directives[country(st, c).directive];
+          if (mine && mine.partners.includes(c) && !mine.commit[c] && !mine.ruling) { // a partner's own slip joins the joint directive
+            const commit = s ? s.give : ev.give;
+            spend(st, c, commit, "directive"); mine.commit[c] = commit;
+            const t = ev.text || s?.say; if (t) mine.text += "\n[" + cname(c) + "] " + t;
+            if (s) st.usedSlips[s.id] = ev.id;
+            break;
+          }
+          const partners = (s ? s.with : ev.with || []).filter((p) => p !== c);
+          const all = [c, ...partners];
+          for (const p of all) need(!country(st, p).directive, cname(p) + " has already used its directive this turn (Note 41).");
+          const commit = s ? s.give : ev.give;
+          spend(st, c, commit, "directive");
+          const id = ev.id;
+          st.directives[id] = { id, turn: st.turn, c, partners, commit: { [c]: commit }, text: ev.text || s?.say || "", military: !!ev.military, ruling: null };
+          for (const p of all) country(st, p).directive = id;
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+        case "directiveJoin": { // a partner's own commitment to a joint directive
+          const d = st.directives[ev.directive]; need(d && !d.ruling, "No open directive " + ev.directive + ".");
+          need(d.partners.includes(ev.c), cname(ev.c) + " isn't a partner on this directive.");
+          spend(st, ev.c, ev.give, "directive");
+          const prev = d.commit[ev.c] || {}; for (const [k, n] of Object.entries(ev.give)) prev[k] = (prev[k] || 0) + n; d.commit[ev.c] = prev;
+          break;
+        }
+        case "rule": { // success: resources go to the bank (Notes 38, 120). fail: half back (Note 36), military: all lost (Note 37)
+          const d = st.directives[ev.directive]; need(d && !d.ruling, "This directive was already ruled on.");
+          d.ruling = ev.success ? "success" : "fail"; d.outcome = ev.outcome || ""; d.military = ev.military ?? d.military;
+          if (ev.ghg) addGhg(st, Math.trunc(ev.ghg)); // Tillotson, Dec 9: a carbon capture directive can lower greenhouse gases
+          if (!ev.success && !d.military) for (const [c, amt] of Object.entries(d.commit)) { const back = {}; for (const [k, n] of Object.entries(amt)) back[k] = half(n); give(st, c, back); }
+          break;
+        }
+
+        case "attack": { // Notes 81–87, 110–117. Numbers are the dais's call (Note 117); the UI pre-fills the rule-of-thumb.
+          phaseIs(st, "SPEND", ev);
+          const A = country(st, ev.attacker), D = country(st, ev.defender);
+          need(ev.attacker !== ev.defender, "Choose two different countries.");
+          // Note A7: an attack uses the attacker's one directive for the turn. If the attacker already sent a
+          // directive this turn, it counts only when that directive is marked as a military action (the same move).
+          // Dec 10 fix: an attack sent in as a special directive uses the Military committed on that directive
+          // (already taken from holdings), so it isn't counted twice. Survivors go back to the attacker. The attack
+          // is the directive's ruling: win = success, loss = failed military action (other committed resources are lost).
+          const viaDir = ev.directive ? st.directives[ev.directive] : null;
+          let escrow = 0;
+          if (ev.directive) {
+            need(viaDir && viaDir.c === ev.attacker && !viaDir.ruling, "That directive isn't an open directive of " + cname(ev.attacker) + ".");
+            // Tillotson, Dec 10: a joint special directive that attacks uses every partner's committed Military.
+            escrow = Object.values(viaDir.commit).reduce((t, a) => t + ((a || {}).D || 0), 0);
+            need((ev.committed || 0) <= escrow, "This directive committed " + escrow + " Military in all.");
+          } else {
+            const prior = st.directives[A.directive];
+            need(!A.directive || (prior && prior.military && prior.c === ev.attacker), cname(ev.attacker) + " has already used its directive this turn, and an attack uses one (Notes 41, A7). If that directive is this attack, use Record as attack on it instead.");
+            if (!A.directive) A.directive = "attack:" + ev.id;
+            need((ev.committed || 0) <= A.hold.D, cname(ev.attacker) + " holds only " + A.hold.D + " Military.");
+          }
+          need(ev.attackerLoss <= (ev.committed ?? A.hold.D) && ev.defenderLoss <= D.hold.D, "Losses can't exceed the military each side has in the fight.");
+          // Tillotson, Dec 10: in any attack, homeland or not, any other country may contribute Military to the
+          // attacker's side or the defender's side. helpers: [{ c, side: "A" | "D", pledged, loss }].
+          // (Older games stored "opposers", which are defender-side helpers.)
+          const helpers = [...(ev.helpers || []), ...(ev.opposers || []).map((o) => ({ ...o, side: "D" }))].filter((o) => o && o.c);
+          const seenH = new Set();
+          for (const o of helpers) {
+            need(o.c !== ev.attacker && o.c !== ev.defender, "A helper must be a third country.");
+            need(!seenH.has(o.c), cname(o.c) + " is listed twice."); seenH.add(o.c);
+            need((o.loss || 0) <= country(st, o.c).hold.D && (o.pledged ?? o.loss) <= country(st, o.c).hold.D, cname(o.c) + " holds only " + country(st, o.c).hold.D + " Military.");
+            need((o.loss || 0) <= (o.pledged ?? o.loss), cname(o.c) + " can't lose more than it sent.");
+          }
+          if (viaDir) {
+            // Survivors go back to each country in proportion to what it committed (largest remainders first).
+            const parts = Object.entries(viaDir.commit).map(([c, a]) => ({ c, d: (a || {}).D || 0 })).filter((q) => q.d > 0);
+            const surv = Math.max(0, escrow - ev.attackerLoss);
+            for (const q of parts) { q.back = escrow ? Math.floor(surv * q.d / escrow) : 0; q.rem = escrow ? surv * q.d / escrow - q.back : 0; }
+            let rest = surv - parts.reduce((t, q) => t + q.back, 0);
+            for (const q of [...parts].sort((a, b) => b.rem - a.rem)) { if (rest <= 0) break; q.back++; rest--; }
+            for (const q of parts) country(st, q.c).hold.D += q.back;
+            viaDir.ruling = ev.attackerWins ? "success" : "fail"; viaDir.military = true; viaDir.outcome = viaDir.outcome || ("Attack on " + cname(ev.defender) + (ev.attackerWins ? ": won" : ": failed")); }
+          else A.hold.D -= ev.attackerLoss;
+          D.hold.D -= ev.defenderLoss;
+          for (const o of helpers) country(st, o.c).hold.D -= (o.loss || 0);
+          const left = (ev.committed || 0) - ev.attackerLoss;
+          if (ev.attackerWins && ev.homeland) {
+            enterCrisis(st, ev.defender, "lost an attack on its homeland to " + cname(ev.attacker) + (left > 0 ? ", which occupies it" : ""), left > 0 ? "occupation" : "homeland");
+            if (left > 0) { D.occupiedBy = ev.attacker; D.occupiers = left; st.notes.push(cname(ev.attacker) + " occupies " + cname(ev.defender) + " with " + left + " Military left after the attack."); } // Tillotson, Dec 9
+          }
+          break;
+        }
+
+        case "resolution": { // Notes 98–104
+          phaseIs(st, "SPEND", ev);
+          need(!st.resolutions[ev.n], "Resolution " + ev.n + " already exists.");
+          st.resolutions[ev.n] = { n: ev.n, turn: st.turn, title: ev.title || "", pledges: [], vote: null };
+          break;
+        }
+        case "offer": {
+          const s = ev.slip; const c = s ? s.c : ev.c; const n = s ? s.res : ev.res; const amt = s ? s.give : ev.give;
+          s ? checkSlip(st, s, ev) : phaseIs(st, "SPEND", ev);
+          const r = st.resolutions[n]; need(r, "There's no Resolution " + n + " yet.");
+          need(!r.vote, "Resolution " + n + " has already been voted on.");
+          for (const k of Object.keys(amt)) need(TRADABLE.includes(k), LABEL[k] + " can't be offered.");
+          const h = country(st, c).hold; for (const [k, v] of Object.entries(amt)) need(h[k] >= v, cname(c) + " holds only " + h[k] + " " + LABEL[k] + ".");
+          spend(st, c, amt, "offering"); // Tillotson, Dec 10: offered resources leave the game when offered, pass or fail
+          r.pledges.push({ c, give: amt, slip: s?.id, collected: amt });
+          if (s) st.usedSlips[s.id] = ev.id;
+          break;
+        }
+        case "vote": {
+          const r = st.resolutions[ev.n]; need(r && !r.vote, "No open Resolution " + ev.n + ".");
+          const vetoes = (ev.vetoes || []).filter((c) => VETO.includes(c));
+          const passed = ev.yes > ev.no && vetoes.length === 0; // Note 125: majority of the countries that vote; Note 103 veto
+          r.vote = { yes: ev.yes, no: ev.no, vetoes, passed };
+          // Offerings were already taken when offered, and aren't given back if it fails (Tillotson, Dec 10).
+          break;
+        }
+
+        case "adjust": { // dais correction, always logged with a reason
+          need(ev.reason, "Give a reason for the correction.");
+          const x = country(st, ev.c);
+          for (const [k, n] of Object.entries(ev.delta || {})) { need(x.hold[k] + n >= 0, "That would make " + LABEL[k] + " negative."); x.hold[k] += n; }
+          for (const [k, l] of Object.entries(ev.levels || {})) x.levels[k] = l;
+          if (ev.crisis === 0) endCrisis(st, ev.c, "dais correction");
+          if (ev.ghg != null) { st.ghg += ev.ghg; if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0; }
+          break;
+        }
+        case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
+        case "crisis": enterCrisis(st, ev.c, ev.reason || "dais ruling", "dais"); break;
+        case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }
+        default: throw Error("Unknown event " + ev.type);
+      }
+      return st;
+    }
+
+    // Replays every event that isn't voided. Returns the state plus any event that no longer applies (e.g. after an undo).
+    function replay(events) {
+      const st = initial(); const broken = [];
+      for (const ev of events) {
+        if (ev.voided) continue;
+        const before = clone(st);
+        try { apply(st, ev); } catch (e) { broken.push({ id: ev.id, error: e.message }); Object.assign(st, before); }
+      }
+      return { state: st, broken };
+    }
+
+    // Try an event against the current state without committing.
+    function check(events, ev) { const { state } = replay(events); apply(clone(state), ev); return true; }
+
+    // A6: the turn code the dais pastes into Teams. Everyone sees everyone (perfect information).
+    // Population tokens for maintenance (Notes A9–A10): facts.P when the starting numbers have it, else Manpower.
+    const popOf = (c, x) => { const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
+    function stateCode(st) {
+      const rows = codes.map((c) => { const x = st.countries[c]; return c + ":" + ALL.map((k) => x.hold[k]).join(",") + ":" + Object.keys(ENGINES).map((k) => x.levels[k]).join(",") + ":" + (x.crisis ? x.crisisUntil : 0) + ":" + popOf(c, x); }); // crisis field = last turn of the crisis (0 = none)
+      return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
+    }
+
+    return { settings: S, codes, stateCode, cname, initial, apply, replay, check };
+  }
+
+  const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
+  const api = { CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
+  if (typeof module !== "undefined") module.exports = api; else root.SunEngine = api;
+})(this);

@@ -1,0 +1,546 @@
+// SUN Delegation Planner. Each student's own page. It never needs a network: numbers come in as a turn code
+// pasted from Teams, and the student's plan goes out as codes in the class Microsoft Form (pre-filled, one click).
+const { LABEL, ENGINES, TRADABLE, ALL, median, maintDraw, DEFAULT_SETTINGS: SET } = SunEngine;
+const C = SunCodes;
+const $ = (id) => document.getElementById(id);
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter((k) => k != null && k !== false)); return e; }
+const chip = (k, text) => el("span", { className: "rc r-" + k, textContent: text || LABEL[k] });
+const n = (v) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x > 0 ? x : 0; };
+const words = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => v + " " + LABEL[k]).join(", ") || "nothing";
+const fmt = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + v).join(",");
+const PH = [["NEWS", "News & income"], ["TRADE", "Trading"], ["SPEND", "Spending"]];
+const PHASE_NAME = { SETUP: "Before the game", NEWS: "News & income", TRADE: "Trading", MAINT: "Maintenance", SPEND: "Spending", OVER: "Game over" };
+const KIND_PHASE = { TRD: "TRADE", UPG: "SPEND", DIR: "SPEND", OFR: "SPEND" };
+const KIND_NAME = { TRD: "Trade", UPG: "Upgrade", DIR: "Directive", OFR: "Offering" };
+
+// ---------- saved state ----------
+const store = sunStore("localStorage");
+const KEY = "sun-planner-v3";
+let st; try { st = JSON.parse(store.getItem(KEY) || "{}"); } catch { st = {}; }
+st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null;
+function save() { const b = st.board; const out = { ...st, board: b && { ...b, applied: [...b.applied], open: [...b.open], rejected: [...b.rejected] } }; store.setItem(KEY, JSON.stringify(out)); }
+if (st.board) for (const k of ["applied", "open", "rejected"]) st.board[k] = new Set(st.board[k] || []);
+
+const cfg = () => DEFAULTS[st.period];
+const roster = () => Object.keys(cfg().countries).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+const nameOf = (c) => DEFAULTS[st.period]?.countries[c]?.name || c;
+const playerOf = (c) => DEFAULTS[st.period]?.countries[c]?.player || "";
+const board = () => (st.board && st.board.period === st.period ? st.board : null);
+const turn = () => board()?.turn || 0;
+const phase = () => board()?.phase || null;
+const settings = SET;
+
+// One country's numbers: from the turn code, or the built-in starting numbers before the first code.
+function countryNow(c) {
+  if (c === st.country && st.mine) { const base = countryNow2(c); return base && { ...base, hold: { ...st.mine.hold }, lvl: { ...st.mine.lvl } }; }
+  return countryNow2(c);
+}
+function countryNow2(c) {
+  const b = board()?.countries[c];
+  if (b) return { hold: { ...b.hold }, lvl: { ...b.lvl }, crisis: b.crisis, pop: b.pop ?? popStart(c) };
+  const x = cfg().countries[c]; if (!x) return null;
+  const hold = {}; for (const k of ALL) hold[k] = Math.max(0, Math.floor(x.facts[k]?.units || 0));
+  const lvl = {}; for (const k of Object.keys(ENGINES)) lvl[k] = Math.max(1, Math.floor(x.engineLevels?.[k] || 1));
+  return { hold, lvl, crisis: 0, pop: popStart(c) };
+}
+function popStart(c) { const f = cfg().countries[c]?.facts; return f?.P?.units != null ? Math.floor(f.P.units) : Math.floor(f?.W?.units || 0); }
+
+// ---------- plan status ----------
+function status(it) {
+  const b = board();
+  if (b && b.turn === it.turn) {
+    if (b.open.has(it.id)) return "partner";
+    if (b.applied.has(it.id)) return "done";
+    if (b.rejected.has(it.id)) return "bad";
+  }
+  return it.sent ? "sent" : "new";
+}
+const pending = (it) => ["new", "sent", "partner"].includes(status(it));
+const thisTurn = () => st.plan.filter((it) => it.turn === turn() && it.c === st.country && it.period === st.period);
+
+// Resources after the plan: trades, then maintenance (if it hasn't happened yet), then spending.
+function project() {
+  const me = countryNow(st.country); if (!me) return null;
+  const h = { ...me.hold }, l = { ...me.lvl };
+  const items = thisTurn().filter(pending);
+  for (const it of items.filter((x) => x.kind === "TRD")) { for (const [k, v] of Object.entries(it.d.give)) h[k] -= v; for (const [k, v] of Object.entries(it.d.get)) h[k] += v; }
+  const afterTrades = { ...h };
+  let maint = null;
+  const ph = phase();
+  if (ph !== "SPEND" && ph !== "OVER") {
+    const owed = median(l) * (me.pop || 0);
+    const r = maintDraw(owed, Math.max(0, h.F), Math.max(0, h.G));
+    maint = { owed, pay: r.pay, ok: r.ok, pop: me.pop, med: median(l) };
+    h.F -= r.pay.F; h.G -= r.pay.G;
+    // Same as the dais: running out puts the country in crisis, which halves its tokens once (not Manpower or Land use).
+    if (!r.ok && !me.crisis) for (const k of ALL) if (settings.crisisHalvesWL || (k !== "W" && k !== "L")) h[k] = Math.floor(h[k] / 2);
+  }
+  const afterMaint = { ...h };
+  const raised = {};
+  for (const it of items.filter((x) => x.kind !== "TRD")) {
+    for (const [k, v] of Object.entries(it.d.give || it.d.pay || {})) h[k] -= v;
+    if (it.kind === "UPG") { l[it.d.eng] = it.d.to; raised[it.d.eng] = (raised[it.d.eng] || 0) + it.d.to - it.d.from; }
+  }
+  return { now: me, h, l, afterTrades, afterMaint, maint, items };
+}
+const raisedThisTurn = () => thisTurn().filter((it) => it.kind === "UPG" && status(it) !== "bad").reduce((t, it) => t + it.d.to - it.d.from, 0);
+
+// ---------- turn code in ----------
+function loadCode(text, opts = {}) {
+  let b;
+  try { b = C.parseState(text); }
+  catch (e) { if (!opts.live) { $("pasteArea").hidden = false; $("codeErr").replaceChildren(el("div", { className: "msg bad", textContent: e.message })); toast(e.message, true); } return false; }
+  if (b.period && b.period !== st.period && DEFAULTS[b.period]) { st.period = b.period; if (!cfg().countries[st.country]) st.country = ""; }
+  const prev = board();
+  const wasCrisis = prev?.countries[st.country]?.crisis;
+  // Actions from earlier turns can't be applied any more: drop them, and say if any never went through.
+  const old = st.plan.filter((it) => it.turn < b.turn);
+  const lost = old.filter((it) => !(prev && prev.turn === it.turn && prev.applied.has(it.id) && !prev.open.has(it.id)));
+  st.plan = st.plan.filter((it) => it.turn >= b.turn);
+  const changed = !prev || prev.turn !== b.turn || prev.phase !== b.phase;
+  if (changed || !opts.live) st.mine = null; // the dais's numbers replace "my own records" changes
+  if (b.map) st.map = b.map;
+  st.board = b; st.loadedAt = new Date().toISOString(); save();
+  if (b.room && b.room !== st.room) { st.room = b.room; save(); liveStart(); }
+  $("codeIn").value = ""; $("codeErr").replaceChildren(); $("pasteArea").hidden = true;
+  renderAll();
+  const mine = b.countries[st.country];
+  if (opts.live && !changed) { if (mine?.crisis && !wasCrisis) crisisPopup(mine.crisis); return true; }
+  toast((opts.live ? "Live: " : "") + "Turn " + b.turn + " · " + (PHASE_NAME[b.phase] || b.phase) + " loaded ✓" + (lost.length ? " · " + lost.length + " action(s) from turn " + lost[0].turn + " were not applied" : ""));
+  if (mine?.crisis && !wasCrisis) crisisPopup(mine.crisis);
+  return true;
+}
+document.addEventListener("paste", (e) => {
+  const t = e.target; const text = e.clipboardData?.getData("text") || "";
+  if (!text.includes("SUN1|STATE|")) return; // ordinary pasting into the directive box etc.
+  e.preventDefault(); loadCode(text);
+});
+$("codeIn").addEventListener("input", () => { if ($("codeIn").value.includes("SUN1|STATE|")) loadCode($("codeIn").value); });
+$("pasteBtn").onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (t && t.includes("SUN1|STATE|")) { loadCode(t); return; } } catch {}
+  $("pasteArea").hidden = false; $("codeIn").focus();
+};
+
+// ---------- top + now box ----------
+function renderTop() {
+  const b = board(), ph = phase();
+  const idx = PH.findIndex(([p]) => p === (ph === "MAINT" ? "SPEND" : ph));
+  $("steps").replaceChildren(...PH.map(([p, label], i) => el("li", { className: i === idx ? "on" : i < idx || ph === "OVER" ? "done" : "", textContent: label })));
+  $("turnTop").textContent = b ? "Turn " + b.turn + " of " + settings.turns + " · " + st.period : st.period;
+  const g = b ? b.ghg : null, lim = settings.ghgLimit;
+  $("ghgNum").textContent = g == null ? "–" : g; $("ghgMax").textContent = "/ " + lim;
+  $("ghgMeter").firstElementChild.style.width = g == null ? "0" : Math.min(100, 100 * g / lim) + "%"; $("ghgMeter").classList.toggle("hot", g >= 0.8 * lim);
+  const box = $("nowBox"), txt = $("nowText");
+  const plan = thisTurn(), unsent = plan.filter((it) => status(it) === "new").length;
+  let head, body, cls = "";
+  if (!st.country) { head = "Pick your country to start."; body = "Then load the turn code the dais posts in Teams."; cls = "need"; }
+  else if (!b) { head = "Load the turn code from Teams."; body = "Copy the dais's code in Teams, come back here and press Ctrl+V anywhere. Until then you see your starting numbers."; cls = "need"; }
+  else if (ph === "OVER") { head = "The game is over."; body = "Thanks for playing. Your final numbers are below."; cls = "over"; }
+  else if (ph === "SETUP") { head = "The game hasn't started yet."; body = "Look around. When the dais starts turn 1, load the new turn code."; }
+  else if (ph === "NEWS") { head = "News and income."; body = "Listen to the news. Your income is in. You can already plan trades and spending; send them when Trading opens."; }
+  else if (ph === "TRADE") { head = "Trading is open."; body = "Agree trades, add each one to your plan, and press Send to the dais before the cutoff. You can add upgrades and a directive now too: the dais applies them in Spending, after maintenance."; }
+  else { head = "Spending."; body = "Maintenance has been taken. Add upgrades, a directive or an offering, then press Send to the dais."; }
+  if (b && unsent && ph !== "OVER") { body += " You have " + unsent + " action(s) not sent yet."; cls = "need"; }
+  box.className = "nowbox " + cls;
+  txt.replaceChildren(el("b", { className: "big", textContent: head }), el("span", { textContent: body }));
+  $("codeInfo").replaceChildren(...(b ? [el("div", { textContent: "Turn code loaded " + new Date(st.loadedAt || Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }), el("div", { textContent: "New code? Press Ctrl+V anywhere." })] : [el("div", { textContent: "No turn code yet" })]));
+  $("pasteBtn").textContent = b ? "Paste new code" : "Paste turn code";
+}
+
+function renderMe() {
+  const c = st.country;
+  if (!c) { $("me").replaceChildren(el("div", { className: "name", textContent: "No country yet" }), el("button", { className: "btn small", textContent: "Pick", onclick: openPick })); return; }
+  const x = countryNow(c);
+  $("me").replaceChildren(C.flagEl(c), el("div", { className: "grow" }, el("div", { className: "name", textContent: nameOf(c) }), el("div", { className: "sub", textContent: "Delegate " + playerOf(c) + " · " + (st.period === "P2" ? "Period 2" : st.period === "P3" ? "Period 3" : st.period) }),
+    x?.crisis ? el("span", { className: "tag bad", textContent: "In crisis through turn " + x.crisis }) : null), el("button", { className: "btn small", textContent: "Change", onclick: openPick }));
+  if (board()?.pins) {
+    const k = st.period + ":" + c, has = !!st.pins[k];
+    const inp = el("input", { type: "password", inputMode: "numeric", maxLength: 8, placeholder: "PIN", style: "width:80px;padding:4px 6px;border:1px solid var(--line);border-radius:6px" });
+    $("me").append(el("div", { style: "flex-basis:100%;margin-top:8px" }, has ? el("span", { className: "hint" }, "Delegation PIN saved ✓ ", el("button", { className: "btn link", type: "button", textContent: "change", onclick: () => { delete st.pins[k]; save(); renderMe(); } }))
+      : el("div", { className: "msg warn" }, el("b", { textContent: "Enter your delegation PIN" }), " (from the dais, on paper). Without it the dais won't accept your plan. ", inp, " ", el("button", { className: "btn small primary", type: "button", textContent: "Save", onclick: () => { const v = inp.value.trim(); if (!/^\d{4,8}$/.test(v)) { toast("A PIN is 4 digits.", true); return; } st.pins[k] = v; save(); renderMe(); } }))));
+  }
+}
+
+// ---------- holdings ----------
+function renderHold() {
+  const p = project(); const tb = $("holdRows"); tb.replaceChildren();
+  if (!p) { $("maintBox").replaceChildren(); return; }
+  const hasPlan = p.items.length || p.maint;
+  $("afterHead").textContent = p.maint ? "After plan + upkeep" : "After plan";
+  for (const k of ALL) {
+    const now = p.now.hold[k], after = p.h[k], d = after - now;
+    const nowCell = st.mine ? el("td", { className: "n" }, el("input", { type: "number", min: "0", value: now, oninput: (e) => { st.mine.hold[k] = n(e.target.value); save(); renderHoldSoon(); }, onchange: () => renderHold() })) : el("td", { className: "n num", textContent: now });
+    tb.append(el("tr", {}, el("td", {}, chip(k)), nowCell,
+      el("td", { className: "n num after " + (d > 0 ? "up" : d < 0 ? "down" : ""), textContent: after + (d ? (d > 0 ? " ▲" : " ▼") : "") }),
+      el("td", { className: "lv" }, ENGINES[k] ? (st.mine ? el("input", { type: "number", min: "1", max: String(settings.maxLevel), value: st.mine.lvl[k], title: "Engine level", oninput: (e) => { st.mine.lvl[k] = Math.min(settings.maxLevel, n(e.target.value) || 1); save(); renderHoldSoon(); }, onchange: () => renderHold() }) : p.l[k] !== p.now.lvl[k] ? "Lv " + p.now.lvl[k] + " → " + p.l[k] : "Lv " + p.now.lvl[k]) : "refills")));
+  }
+  $("holdNote").textContent = st.mine ? "my own changes" : board() ? "turn " + turn() : "starting numbers";
+  $("editMine").checked = !!st.mine; $("editMine").disabled = !st.country; $("editHint").hidden = !st.mine;
+  const m = p.maint, box = $("maintBox");
+  if (!m) { box.replaceChildren(...(phase() === "SPEND" ? [el("div", { className: "msg info", textContent: "Maintenance for this turn has been taken." })] : [])); return; }
+  const neg = ALL.filter((k) => p.h[k] < 0);
+  box.replaceChildren(
+    el("div", { className: "msg " + (m.ok ? "info" : "bad") },
+      el("b", { textContent: "Maintenance (upkeep): " + m.owed }), el("span", { className: "hint", textContent: " = median engine level " + m.med + " × population " + m.pop }), el("br"),
+      m.ok ? "After your trades, the dais will take " + words(m.pay) + "." : "⚠ You can't pay it. After your trades you'd have " + p.afterTrades.F + " Food and " + p.afterTrades.G + " goods; the dais takes them in turn, so you'd run out and go into crisis" + (p.now.crisis ? "." : ", which halves your tokens (the After column shows that). Trade for more Food or goods.")),
+    ...(neg.length ? [el("div", { className: "msg bad", textContent: "Your plan spends more " + neg.map((k) => LABEL[k]).join(" and ") + " than you'll have." })] : []));
+}
+
+// ---------- plan list + sending ----------
+const STATUS = { new: ["Not sent yet", "info"], sent: ["Sent · waiting for the dais", "accent"], partner: ["Waiting for partner's matching trade", "warn"], done: ["Done ✓", "ok"], bad: ["Not applied", "bad"] };
+function renderPlan() {
+  const items = thisTurn();
+  $("planEmpty").hidden = !!items.length;
+  $("planCount").textContent = items.length ? items.filter((i) => status(i) === "done").length + " of " + items.length + " done" : "";
+  $("plan").replaceChildren(...items.map((it) => {
+    const s = status(it), [label, cls] = STATUS[s];
+    const extra = s === "partner" ? el("div", { className: "hint", textContent: nameOf(it.d.to) + " must send: trading with " + nameOf(st.country) + ", give " + words(it.d.get) + ", get " + words(it.d.give) + "." })
+      : s === "bad" ? el("div", { className: "hint", style: "color:var(--bad)", textContent: it.kind === "TRD" ? "No matching trade came in, or someone didn't have enough. Remove it and add it again if you still agree." : "The dais couldn't apply this, probably because the numbers changed. Remove it, check your resources, and add it again." }) : null;
+    return el("li", { className: s === "done" ? "done" : s === "bad" ? "bad" : "" },
+      el("div", { className: "k", textContent: KIND_NAME[it.kind] + (KIND_PHASE[it.kind] === "SPEND" && phase() !== "SPEND" ? " · applied in Spending" : "") }),
+      el("div", { className: "s", textContent: it.summary }), extra,
+      it.got && s === "sent" ? el("div", { className: "hint", textContent: "The dais received it ✓" }) : null,
+      it.showQr ? el("div", { className: "qr", innerHTML: qrSvg(codeOf(it)) }) : null,
+      el("div", { className: "x" }, el("span", { className: "tag " + cls, textContent: s === "sent" && it.got ? "Received · waiting for its phase" : label }),
+        el("button", { className: "btn small", type: "button", textContent: it.showQr ? "Hide QR" : "QR", title: "Show this action's code as a QR (backup for scanning)", onclick: () => { it.showQr = !it.showQr; renderPlan(); } }),
+        s === "done" ? null : el("button", { className: "btn small danger", type: "button", textContent: "Remove", title: s === "sent" || s === "partner" ? "Removes it here. If you already sent it, tell the dais too." : "", onclick: () => removeItem(it) })));
+  }));
+  const fresh = items.filter((i) => status(i) === "new"), again = items.filter((i) => status(i) === "sent");
+  const live = SunLink.live() || (SunNet.upCount() ? { name: "the live link" } : null);
+  $("sendBtn").disabled = !board() || (!fresh.length && !again.length) || phase() === "OVER";
+  $("sendBtn").textContent = fresh.length ? "Send " + fresh.length + " action" + (fresh.length > 1 ? "s" : "") + " to the dais" + (live ? "" : " ▸") : again.length ? "Send again" : "Send to the dais";
+  if (!$("sendHelp").dataset.keep) $("sendHelp").replaceChildren(fresh.length ? el("p", { className: "hint", textContent: live ? "Sends straight to the dais over " + live.name + "." : formLink() ? "The class Form opens with your plan filled in. Press Submit there." : "Your codes are copied. Paste them into the class Form and press Submit." }) : again.length ? el("p", { className: "hint", textContent: "Didn't press Submit in the Form? Send again. The dais never applies an action twice." }) : "");
+}
+function removeItem(it) {
+  if ((status(it) === "sent" || status(it) === "partner") && !confirm("You already sent this. Remove it from your plan anyway? (If the dais applies it, it still counts.)")) return;
+  st.plan = st.plan.filter((x) => x !== it); save(); renderAll();
+}
+const formLink = () => board()?.formLink || CONFIG.FORM_LINK || "";
+$("sendBtn").onclick = async () => {
+  const items = thisTurn(), fresh = items.filter((i) => status(i) === "new");
+  const list = fresh.length ? fresh : items.filter((i) => status(i) === "sent");
+  if (!list.length) return;
+  const codes = list.map((i) => codeOf(i)).join(" ");
+  const live = SunLink.live();
+  const help = $("sendHelp"); help.dataset.keep = "1";
+  if (SunNet.upCount() && !live) {
+    if (sendLive(list)) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } save(); renderAll(); help.dataset.keep = "1"; help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent over the live link. It turns to Received when the dais has it." }), el("button", { className: "btn small", type: "button", textContent: "Use the Form instead", onclick: () => sendForm(list) })); return; }
+  }
+  sendForm(list);
+};
+async function sendForm(list) {
+  const codes = list.map((i) => codeOf(i)).join(" ");
+  const help = $("sendHelp"); help.dataset.keep = "1";
+  const live = null;
+  if (live) {
+    try { await live.send(codes); for (const i of list) i.sent = new Date().toISOString(); save(); renderAll(); help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent to the dais ✓" })); return; }
+    catch (e) { help.replaceChildren(el("div", { className: "msg warn", textContent: "The live link didn't work (" + e.message + "). Using the Form instead." })); }
+  }
+  let copied = false; try { await navigator.clipboard.writeText(codes); copied = true; } catch {}
+  const url = C.formUrl(formLink(), codes);
+  const plain = formLink() && !url ? formLink() : null;
+  let opened = null;
+  if (url || plain) { try { opened = window.open(url || plain, "_blank", "noopener"); } catch {} }
+  for (const i of list) i.sent = new Date().toISOString();
+  save(); renderAll(); help.dataset.keep = "1";
+  const box = [];
+  if (url) box.push(el("div", { className: "msg ok" }, el("b", { textContent: "The Form opened in a new tab with your plan filled in. Press Submit there." }), el("div", { className: "hint", textContent: "No new tab? " }, el("a", { href: url, target: "_blank", rel: "noopener", textContent: "Open the Form" }), copied ? " (your codes are also copied: paste them into the Form if it's empty)" : "")));
+  else box.push(el("div", { className: "msg info" }, el("b", { textContent: copied ? "Your codes are copied." : "Copy your codes below." }), " Open the class SUN Form, paste them into the code question, and press Submit.", plain ? el("div", {}, el("a", { href: plain, target: "_blank", rel: "noopener", textContent: "Open the Form" })) : null));
+  box.push(el("div", { className: "codebox", textContent: codes }));
+  box.push(el("button", { className: "btn small", type: "button", textContent: "Done", onclick: () => { delete help.dataset.keep; renderPlan(); } }));
+  help.replaceChildren(...box);
+  if (!copied) { const r = document.createRange(); r.selectNodeContents(help.querySelector(".codebox")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  void opened;
+}
+
+// ---------- building actions ----------
+function stepper(id, max) {
+  const inp = el("input", { type: "number", min: "0", step: "1", id, value: 0, inputMode: "numeric" });
+  const wrap = el("span", { className: "step" }, el("button", { type: "button", textContent: "−", tabIndex: -1, onclick: () => { inp.value = Math.max(0, n(inp.value) - 1); inp.dispatchEvent(new Event("input", { bubbles: true })); } }), inp,
+    el("button", { type: "button", textContent: "+", tabIndex: -1, onclick: () => { inp.value = n(inp.value) + 1; inp.dispatchEvent(new Event("input", { bubbles: true })); } }));
+  inp.addEventListener("input", () => wrap.classList.toggle("has", n(inp.value) > 0));
+  return wrap;
+}
+const amounts = (prefix, keys = TRADABLE) => { const o = {}; for (const k of keys) { const v = n($(prefix + k)?.value); if (v) o[k] = v; } return o; };
+const clearAmounts = (prefix, keys = TRADABLE) => { for (const k of keys) { const i = $(prefix + k); if (i) { i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); } } };
+
+// Trade pane
+const ui = { tab: "TRD", to: "", dirWith: new Set(), eng: "E", by: 1, res: 0, mapBy: "plain", mapSel: "" };
+for (const k of TRADABLE) $("trdRows").append(el("tr", {}, el("td", {}, chip(k)), el("td", { className: "c" }, stepper("trdGive" + k), el("div", { className: "have", id: "trdHave" + k })), el("td", { className: "c" }, stepper("trdGet" + k), el("div", { className: "have", id: "trdTheirs" + k }))));
+for (const k of TRADABLE) $("dirRows").append(el("tr", {}, el("td", {}, chip(k)), el("td", {}, stepper("dirGive" + k)), el("td", { className: "have", id: "dirHave" + k })));
+for (const k of TRADABLE) $("ofrRows").append(el("tr", {}, el("td", {}, chip(k)), el("td", {}, stepper("ofrGive" + k)), el("td", { className: "have", id: "ofrHave" + k })));
+function countryGrid(box, isOn, onPick, skip) {
+  box.replaceChildren(...roster().filter((c) => c !== skip).map((c) => {
+    const x = countryNow(c);
+    const b = el("button", { type: "button", className: x?.crisis ? "crisis" : "" }, C.flagEl(c), el("span", {}, nameOf(c), el("small", { textContent: playerOf(c) + (x?.crisis ? " · crisis" : "") })));
+    b.setAttribute("aria-pressed", isOn(c)); b.onclick = () => onPick(c); return b;
+  }));
+}
+function renderTrade() {
+  const to = ui.to && ui.to !== st.country && cfg().countries[ui.to] ? ui.to : "";
+  $("trdPickWrap").hidden = !!to; $("trdForm").hidden = !to;
+  $("trdPartner").replaceChildren(...(to ? [el("span", { textContent: "Trading with" }), C.flagEl(to), el("span", { textContent: nameOf(to) }), el("span", { className: "hint", textContent: playerOf(to) }), el("button", { className: "btn small", type: "button", textContent: "Change", onclick: () => { ui.to = ""; renderTrade(); refresh(); } })] : [el("span", { textContent: "Who are you trading with?" })]));
+  if (!to) countryGrid($("trdPick"), () => false, (c) => { ui.to = c; renderTrade(); refresh(); }, st.country);
+  const p = project(), them = countryNow(to);
+  for (const k of TRADABLE) { $("trdHave" + k).textContent = p ? "you'll have " + p.afterTrades[k] : ""; $("trdTheirs" + k).textContent = them ? "they have " + them.hold[k] : ""; }
+}
+
+// Upgrade pane
+function renderUpgrade() {
+  const p = project(); if (!p) return;
+  $("upgMax").textContent = settings.maxLevelsPerTurn;
+  $("upgEng").replaceChildren(...Object.keys(ENGINES).map((k) => {
+    const b = el("button", { type: "button", style: "background:var(--r-" + k + ")" }, el("b", { textContent: LABEL[k] }), el("span", { className: "lvl", textContent: "Lv " + p.l[k] }), el("small", { textContent: "paid in " + ENGINES[k].map((x) => LABEL[x]).join(" + ") }));
+    b.setAttribute("aria-pressed", ui.eng === k); b.onclick = () => { ui.eng = k; autoPay = true; renderUpgrade(); refresh(); }; return b;
+  }));
+  const k = ui.eng, from = p.l[k], left = settings.maxLevelsPerTurn - raisedThisTurn();
+  const opts = [1, 2].filter((d) => d <= Math.max(0, left) && from + d <= settings.maxLevel);
+  if (!opts.includes(ui.by)) ui.by = opts[0] || 0;
+  $("upgBy").replaceChildren(...(opts.length ? opts.map((d) => { const b = el("button", { type: "button", textContent: "+" + d + " → Lv " + (from + d) }); b.setAttribute("aria-pressed", ui.by === d); b.onclick = () => { ui.by = d; autoPay = true; renderUpgrade(); refresh(); }; return b; }) : [el("span", { className: "hint", style: "padding:6px 10px", textContent: left <= 0 ? "No levels left this turn" : "Already at the top level" })]));
+  const to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
+  $("upgCost").replaceChildren(ui.by ? el("span", {}, "Cost ", el("b", { textContent: cost }), el("span", { className: "hint", textContent: " (" + [...Array(ui.by)].map((_, i) => (from + i + 1) + "²").join(" + ") + ")" })) : "");
+  if ($("upgRows").dataset.eng !== k) {
+    $("upgRows").dataset.eng = k; $("upgRows").replaceChildren();
+    for (const i of [a, bb]) $("upgRows").append(el("tr", {}, el("td", {}, "Pay in ", chip(i)), el("td", {}, stepper("upg" + i)), el("td", { className: "have", id: "upgHave" + i })));
+    autoPay = true;
+  }
+  for (const i of [a, bb]) $("upgHave" + i).textContent = "you'll have " + p.afterMaint[i];
+  if (autoPay && ui.by) { // suggest a split the player can afford, at least 1 of each
+    const ha = Math.max(0, p.h[a]), hb = Math.max(0, p.h[bb]);
+    let pa = Math.max(1, Math.min(ha, Math.ceil(cost / 2))), pb = cost - pa;
+    if (pb > hb) { pb = Math.max(1, hb); pa = cost - pb; }
+    $("upg" + a).value = Math.max(0, pa); $("upg" + bb).value = Math.max(0, pb);
+    for (const i of [a, bb]) $("upg" + i).dispatchEvent(new Event("input"));
+    autoPay = false;
+  }
+}
+let autoPay = true;
+function upgCost(from, to) { let c = 0; for (let l = from + 1; l <= to; l++) c += l * l; return c; }
+
+function renderDirective() {
+  countryGrid($("dirPick"), (c) => ui.dirWith.has(c), (c) => { ui.dirWith.has(c) ? ui.dirWith.delete(c) : ui.dirWith.add(c); renderDirective(); refresh(); }, st.country);
+  const p = project(); for (const k of TRADABLE) $("dirHave" + k).textContent = p ? "you'll have " + p.afterMaint[k] : "";
+}
+function renderOffering() {
+  const rs = board()?.resolutions || [];
+  if (rs.length && !rs.some((r) => r.n === ui.res)) ui.res = rs[0].n;
+  $("ofrRes").replaceChildren(...rs.map((r) => { const b = el("button", { type: "button", textContent: r.n + (r.title ? ": " + r.title : "") }); b.setAttribute("aria-pressed", ui.res === r.n); b.onclick = () => { ui.res = r.n; renderOffering(); refresh(); }; return b; }));
+  $("ofrNone").replaceChildren(...(rs.length ? [] : [el("span", { textContent: "None listed in your turn code. Number: " }), el("input", { type: "number", min: "1", value: ui.res || "", style: "width:4em;padding:3px 5px;border:1px solid var(--line);border-radius:6px", oninput: (e) => { ui.res = n(e.target.value); refresh(); } })]));
+  const p = project(); for (const k of TRADABLE) $("ofrHave" + k).textContent = p ? "you'll have " + p.afterMaint[k] : "";
+}
+
+// ---------- checks for the action being built ----------
+function build() {
+  const c = st.country, b = board(), msgs = [], p = project();
+  if (ui.tab === "WLD") return { none: true };
+  if (!c) return { msgs: [["bad", "Pick your country first."]] };
+  if (!b) return { msgs: [["bad", "Load this turn's code from Teams first (Ctrl+V anywhere)."]] };
+  if (!b.countries[c]) return { msgs: [["bad", "This turn code doesn't include " + nameOf(c) + ". Check your class and country."]] };
+  if (b.phase === "OVER") return { msgs: [["bad", "The game is over."]] };
+  if (b.phase === "SETUP") return { msgs: [["bad", "The game hasn't started. Wait for the turn 1 code."]] };
+  const kind = ui.tab;
+  if (KIND_PHASE[kind] === "TRADE" && b.phase === "SPEND") msgs.push(["bad", "Trading is over for this turn."]);
+  const over = (o, pool, label) => { for (const [k, v] of Object.entries(o)) if (v > (pool[k] ?? 0)) msgs.push(["bad", "You'll only have " + Math.max(0, pool[k] ?? 0) + " " + LABEL[k] + (label || "") + "."]); };
+  let body, summary, d;
+  if (kind === "TRD") {
+    const to = ui.to, give = amounts("trdGive"), get = amounts("trdGet");
+    if (!to) msgs.push(["bad", "Pick who you're trading with."]);
+    if (!Object.keys(give).length && !Object.keys(get).length) msgs.push(["bad", "Enter what you give and what you get."]);
+    for (const k of TRADABLE) if (give[k] && get[k]) msgs.push(["bad", LABEL[k] + " is on both sides."]);
+    over(give, p.afterTrades, " after your other trades");
+    const theirs = countryNow(to)?.hold || {};
+    for (const [k, v] of Object.entries(get)) if (v > (theirs[k] || 0)) msgs.push(["warn", nameOf(to) + " only has " + (theirs[k] || 0) + " " + LABEL[k] + "."]);
+    if (to && !Object.keys(get).length) msgs.push(["warn", "You get nothing back. That's a gift."]);
+    body = `to=${to};give=${fmt(give)};get=${fmt(get)}`; d = { to, give, get };
+    summary = "Give " + nameOf(to) + " " + words(give) + " · get " + words(get);
+    $("trdMirror").replaceChildren(...(to ? [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) })] : []));
+  } else if (kind === "UPG") {
+    const k = ui.eng, from = p.l[k], to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
+    const pa = n($("upg" + a)?.value), pb = n($("upg" + bb)?.value);
+    if (!ui.by) msgs.push(["bad", raisedThisTurn() >= settings.maxLevelsPerTurn ? "You've used all " + settings.maxLevelsPerTurn + " levels for this turn." : LABEL[k] + " is at the top level."]);
+    else {
+      if (pa + pb !== cost) msgs.push(["bad", "Your payment adds up to " + (pa + pb) + ". It needs to be " + cost + "."]);
+      if (!pa || !pb) msgs.push(["bad", "Pay at least 1 " + LABEL[a] + " and 1 " + LABEL[bb] + "."]);
+    }
+    over({ [a]: pa, [b === null ? "" : bb]: pb }, p.h);
+    body = `eng=${k};from=${from};to=${to};pay=${a}${pa},${bb}${pb}`; d = { eng: k, from, to, pay: { [a]: pa, [bb]: pb } };
+    summary = LABEL[k] + " engine Lv " + from + " → " + to + " · pay " + words(d.pay);
+    if (KIND_PHASE.UPG !== b.phase) msgs.push(["info", "The dais applies upgrades in Spending, after maintenance."]);
+  } else if (kind === "DIR") {
+    const say = $("dirSay").value.trim(), withC = [...ui.dirWith].filter((x) => x !== c), give = amounts("dirGive");
+    if (thisTurn().some((it) => it.kind === "DIR" && status(it) !== "bad")) msgs.push(["bad", "You already have a directive this turn. Only one per turn."]);
+    if (!say) msgs.push(["bad", "Describe what you want to do."]);
+    if (!Object.keys(give).length) msgs.push(["warn", "You aren't committing any resources."]);
+    over(give, p.h);
+    const enc = encodeURIComponent(say).replace(/%20/g, "+");
+    body = `with=${withC.join(",")};give=${fmt(give)};say=${enc}`; d = { with: withC, give, say };
+    summary = (withC.length ? "With " + withC.map(nameOf).join(", ") + ": " : "") + "“" + (say.length > 80 ? say.slice(0, 78) + "…" : say) + "” · commit " + words(give);
+    if (withC.length) msgs.push(["info", "Each partner adds this directive on their own Planner too, with what they commit."]);
+  } else if (kind === "OFR") {
+    const res = ui.res, give = amounts("ofrGive");
+    if (!res) msgs.push(["bad", "No resolution is open to offer to."]);
+    if (!Object.keys(give).length) msgs.push(["bad", "Enter what you're offering."]);
+    over(give, p.h);
+    body = `res=${res};give=${fmt(give)}`; d = { res, give };
+    summary = "Offer " + words(give) + " to Resolution " + res;
+  }
+  return { msgs, kind, body, summary, d };
+}
+function refresh() {
+  const r = build();
+  $("actionArea").hidden = !!r.none;
+  if (r.none) return r;
+  $("checks").replaceChildren(...r.msgs.map(([k, t]) => el("div", { className: "msg " + k, textContent: (k === "bad" ? "✗ " : k === "warn" ? "⚠ " : "") + t })));
+  $("addBtn").disabled = r.msgs.some(([k]) => k === "bad");
+  $("addHint").textContent = $("addBtn").disabled ? "" : r.summary;
+  return r;
+}
+$("addBtn").onclick = () => {
+  const r = refresh(); if ($("addBtn").disabled) return;
+  const id = C.newId();
+  st.plan.push({ id, kind: r.kind, turn: turn(), period: st.period, c: st.country, body: r.body, summary: r.summary, d: r.d, sent: null });
+  save();
+  if (r.kind === "TRD") { clearAmounts("trdGive"); clearAmounts("trdGet"); ui.to = ""; }
+  if (r.kind === "DIR") { clearAmounts("dirGive"); $("dirSay").value = ""; ui.dirWith.clear(); }
+  if (r.kind === "OFR") clearAmounts("ofrGive");
+  if (r.kind === "UPG") autoPay = true;
+  delete $("sendHelp").dataset.keep;
+  renderAll(); toast("Added to your plan. Press Send when you're ready.");
+};
+document.querySelector("main").addEventListener("input", (e) => { if (e.target.closest("#pane-UPG")) autoPay = false; refresh(); if (e.target.closest("#pane-TRD")) {} });
+
+// ---------- world ----------
+const MAP_BY = [["plain", "Map"], ["status", "Status"], ...TRADABLE.map((k) => [k, LABEL[k].split(" ")[0]])];
+function renderWorld() {
+  $("mapBy").replaceChildren(...MAP_BY.map(([v, t]) => { const b = el("button", { type: "button", textContent: t }); b.setAttribute("aria-pressed", ui.mapBy === v); b.onclick = () => { ui.mapBy = v; renderWorld(); }; return b; }));
+  const codes = roster(), by = ui.mapBy;
+  const max = by === "status" ? 0 : Math.max(1, ...codes.map((c) => countryNow(c)?.hold[by] || 0));
+  const partners = new Set(thisTurn().filter((i) => i.kind === "TRD").map((i) => i.d.to));
+  const fill = by === "plain" ? null : (c) => { const x = countryNow(c); if (by !== "status") return SunMap.scale(x?.hold[by] || 0, max); if (c === st.country) return "#ffd23f"; if (x?.crisis) return "#ff8f7a"; if (partners.has(c)) return "#4fd1c5"; return SunMap.LAND; };
+  SunMap.draw($("map"), { codes, fill, mine: st.country, selected: ui.mapSel, edits: st.map || null, nameOf, label: (c) => c, title: (c) => nameOf(c) + " · " + playerOf(c) + (countryNow(c)?.crisis ? "\nIn crisis" : ""), onPick: (c) => { ui.mapSel = c; renderWorld(); } });
+  $("mapLegend").replaceChildren(...(by === "plain" ? [el("span", { textContent: "Scroll to zoom, drag to move. Your country has a gold border. Striped = held by another country. Markers come from the dais." })] : by === "status" ? [["#ffd23f", "You"], ["#4fd1c5", "Trading with you"], ["#ff8f7a", "In crisis"], [SunMap.LAND, "Other delegations"]].map(([col, t]) => el("span", {}, el("i", { style: "background:" + col }), t)) : [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[by])]));
+  const s = ui.mapSel, x = s && countryNow(s);
+  $("mapInfo").replaceChildren(...(x ? [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
+    x.crisis ? el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis }) : null,
+    el("table", { className: "tbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
+    s !== st.country ? el("button", { className: "btn primary", style: "margin-top:10px;width:100%", type: "button", textContent: "Trade with " + nameOf(s), onclick: () => { ui.to = s; showTab("TRD"); } }) : el("p", { className: "hint", textContent: "That's you." })]
+    : [el("p", { className: "hint", textContent: "Click a country on the map to see its resources." })]));
+  const t = $("worldTbl");
+  t.replaceChildren(el("tr", {}, el("th", { textContent: "Country" }), ...ALL.map((k) => el("th", { className: "n" }, chip(k, LABEL[k].split(" ")[0]))), el("th", { className: "n", textContent: "Engines E/G/F/T/D" })));
+  for (const c of codes) { const y = countryNow(c); t.append(el("tr", { className: (c === st.country ? "me " : "") + (y.crisis ? "crisis" : "") }, el("td", {}, C.flagEl(c), " " + nameOf(c) + (y.crisis ? " ⚠" : "")), ...ALL.map((k) => el("td", { className: "n", textContent: y.hold[k] })), el("td", { className: "n", textContent: Object.keys(ENGINES).map((k) => y.lvl[k]).join(" / ") }))); }
+}
+
+// ---------- tabs ----------
+const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"]];
+function showTab(id) {
+  ui.tab = id;
+  for (const [t] of TABS) $("pane-" + t).hidden = t !== id;
+  [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id));
+  renderPane(); refresh();
+}
+for (const [id, label] of TABS) $("tabs").append(el("button", { role: "tab", type: "button", textContent: label, onclick: () => showTab(id) }));
+function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDirective, OFR: renderOffering, WLD: renderWorld })[ui.tab](); }
+
+// ---------- country picker ----------
+let picking = false;
+function openPick() { picking = true; renderPick(); $("pickBox").hidden = false; }
+function renderPick() {
+  $("period").replaceChildren(...Object.keys(DEFAULTS).map((p) => { const b = el("button", { type: "button", textContent: p === "P2" ? "Period 2" : p === "P3" ? "Period 3" : p }); b.setAttribute("aria-pressed", st.period === p); b.onclick = () => { if (p === st.period) return; st.period = p; if (!cfg().countries[st.country]) st.country = ""; save(); renderPick(); renderAll(); }; return b; }));
+  countryGrid($("countryPick"), (c) => c === st.country, (c) => { if (c !== st.country) { st.country = c; ui.to = ""; ui.dirWith.clear(); save(); } $("pickBox").hidden = true; picking = false; renderAll(); });
+  $("pickCancel").hidden = !st.country;
+}
+$("pickCancel").onclick = () => { $("pickBox").hidden = true; picking = false; };
+
+// ---------- bits ----------
+let toastT;
+function toast(text, bad) { document.querySelector(".toast")?.remove(); const t = el("div", { className: "toast" + (bad ? " bad" : ""), textContent: text, role: "status" }); document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200); }
+function crisisPopup(until) {
+  const box = el("div", { className: "overlay", role: "alertdialog" }, el("div", { className: "box", style: "max-width:440px;text-align:center;border:4px solid var(--bad)" },
+    el("div", { style: "font-size:40px", textContent: "⚠" }), el("h2", { style: "color:var(--bad)", textContent: nameOf(st.country) + " is in crisis" }),
+    el("p", { textContent: "You lost half your tokens, and your engines make half as much through turn " + until + ". Manpower and Land use still refill. Ask the dais what caused it." }),
+    el("button", { className: "btn primary", type: "button", textContent: "OK", onclick: () => box.remove() })));
+  document.body.append(box);
+}
+function renderAll() { renderTop(); renderMe(); renderHold(); renderPlan(); renderPane(); refresh(); renderLive(); renderSay(); }
+let holdT; function renderHoldSoon() { clearTimeout(holdT); holdT = setTimeout(() => { renderTop(); renderPlan(); renderPane(); refresh(); }, 250); }
+
+
+// ---------- codes, QR, own records ----------
+const pinOf = () => (board()?.pins ? st.pins[st.period + ":" + st.country] || "" : "");
+function codeOf(it) {
+  if (!it.body) return it.code; // made by an older version of the Planner
+  it.code = C.makeSlip({ kind: it.kind, period: it.period, turn: it.turn, c: it.c, id: it.id, body: it.body, pin: pinOf() });
+  return it.code;
+}
+function qrSvg(text) { try { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return "<p class='hint'>Too long for a QR code.</p>"; } }
+$("editMine").onchange = () => {
+  if ($("editMine").checked) { const x = countryNow2(st.country); st.mine = x ? { hold: { ...x.hold }, lvl: { ...x.lvl } } : null; }
+  else st.mine = null;
+  save(); renderAll();
+};
+
+// ---------- live link ----------
+// When the dais turns its live link on, its turn code carries the class key. The Planner then joins by itself:
+// new numbers arrive the moment the dais changes them, and Send goes straight to the dais.
+const liveState = { status: [], helloT: null, retryT: null };
+function liveStart() {
+  if (!st.room) return;
+  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
+  clearInterval(liveState.helloT); liveState.helloT = setInterval(() => { if (!board() || Date.now() - (liveState.lastState || 0) > 60000) hello(); }, 30000);
+  clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
+}
+function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); }
+function liveMsg(m) {
+  if (m.t === "state" && typeof m.code === "string") {
+    liveState.lastState = Date.now();
+    if (m.map !== undefined) { st.map = m.map; }
+    if (m.say !== undefined) st.say = m.say;
+    loadCode(m.code, { live: true });
+    if (ui.tab === "WLD") renderWorld();
+  } else if (m.t === "got" && Array.isArray(m.ids)) {
+    let hit = false; for (const it of st.plan) if (m.ids.includes(it.id) && !it.got) { it.got = true; hit = true; }
+    if (hit) { save(); renderPlan(); }
+  }
+}
+function sendLive(list) {
+  const codes = list.map((i) => codeOf(i)).join(" ");
+  return SunNet.send({ t: "act", c: st.country, codes }) > 0;
+}
+function retryLive() {
+  if (!SunNet.upCount()) return;
+  const waiting = thisTurn().filter((i) => i.via === "live" && !i.got && status(i) === "sent" && (i.tries || 0) < 12);
+  if (!waiting.length) return;
+  for (const i of waiting) i.tries = (i.tries || 0) + 1;
+  sendLive(waiting); save();
+}
+function renderLive() {
+  const s = liveState.status, up = s.filter((x) => x.state === "up").length, chip = $("liveChip");
+  chip.className = "livechip " + (!st.room ? "" : up >= 2 ? "on" : up ? "part" : "off");
+  chip.replaceChildren(el("i"), document.createTextNode(!st.room ? "Form mode" : up ? "Live · " + up + " of " + s.length : "Live · connecting…"));
+  chip.title = !st.room ? "No live link. Your plan goes through the class Form." : s.map((x) => x.name + ": " + x.state).join("\n");
+  const card = $("liveCard"); card.hidden = !liveState.open;
+  if (!liveState.open) return;
+  const key = el("input", { value: st.room || "", placeholder: "class key, e.g. ab12-cd34", style: "width:150px" });
+  $("liveBody").replaceChildren(
+    el("p", { className: "hint", textContent: st.room ? (up ? "Connected through " + s.filter((x) => x.state === "up").map((x) => x.name).join(", ") + ". New numbers arrive by themselves." : "Trying to connect… If it doesn't, everything still works through the Form and Teams.") : "The live link is off. It turns on by itself when the dais's turn code has a class key, or type the key here." }),
+    el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Join", onclick: () => { const v = key.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ""); st.room = v || null; save(); if (st.room) liveStart(); else SunNet.stop(); renderLive(); } })),
+    ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)));
+}
+$("liveChip").onclick = () => { liveState.open = !liveState.open; renderLive(); if (liveState.open) $("liveCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+function renderSay() {
+  const m = st.say; const box = $("say");
+  box.hidden = !m?.text || st.sayHidden === m.at;
+  if (!box.hidden) box.replaceChildren(el("div", {}, el("span", { textContent: "📣" }), el("span", { className: "grow", textContent: m.text }), el("button", { className: "btn small", type: "button", textContent: "OK", onclick: () => { st.sayHidden = m.at; save(); renderSay(); } })));
+}
+
+// guide
+(function () {
+  const g = $("guide"), KEYG = "sun-planner-guide-seen-v3";
+  const open = () => { g.hidden = false; $("guideClose").focus(); }, close = () => { g.hidden = true; store.setItem(KEYG, "1"); if (!st.country) openPick(); };
+  $("guideBtn").onclick = open; $("guideClose").onclick = close;
+  g.addEventListener("click", (e) => { if (e.target === g) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!g.hidden) close(); else if (!$("pickBox").hidden && st.country) $("pickBox").hidden = true; } });
+  showTab("TRD"); renderAll(); if (st.room) liveStart();
+  if (!store.getItem(KEYG)) open(); else if (!st.country) openPick();
+  noSaveBanner("This page can't save in this browser window, so reloading it forgets your plan. That's OK: the dais has the real numbers. Load the turn code again after a reload.");
+})();

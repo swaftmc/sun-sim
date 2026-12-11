@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUN Dais</title>
+<link rel="stylesheet" href="sun.css">
+<style>
+.top .stat { display:flex; flex-direction:column; line-height:1.1; }
+.top .stat small { font-size:11px; opacity:.7; }
+.top .stat b { font-size:18px; }
+#codeBtn.stale { background:#ffd27a; animation:pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow:0 0 0 5px #ffd27a55; } }
+#sync { font-size:12px; padding:2px 8px; border-radius:999px; background:#ffffff22; }
+#sync.bad { background:#ff8a65; color:#111; } #sync.warn { background:#ffe082; color:#111; }
+.lost { background:var(--bad); color:#fff; padding:10px 16px; font-weight:700; text-align:center; }
+.wrap { max-width:1400px; margin:0 auto; padding:14px 16px 0; }
+.now { display:grid; grid-template-columns:1fr auto; gap:14px; align-items:center; background:#fff; border:1px solid var(--line); border-left:6px solid var(--accent2); border-radius:var(--radius); padding:12px 16px; box-shadow:var(--shadow); }
+.now ol { margin:4px 0 0; padding-left:20px; } .now li { margin:3px 0; }
+.now li.done { color:var(--muted); text-decoration:line-through; }
+.now .head { font-size:17px; font-weight:800; }
+.now .acts { display:flex; flex-direction:column; gap:8px; align-items:stretch; min-width:230px; }
+nav.tabs { margin:14px 0 0; padding:0 4px; }
+.pane { background:#fff; border:1px solid var(--line); border-top:0; border-radius:0 0 var(--radius) var(--radius); padding:14px 16px; min-height:60vh; margin-bottom:24px; }
+.grid2 { display:grid; grid-template-columns:minmax(320px, 460px) 1fr; gap:18px; }
+@media (max-width:980px) { .grid2 { grid-template-columns:1fr; } .now { grid-template-columns:1fr; } }
+.box { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+input, select, textarea { padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+input[type=number] { width:5.2em; }
+textarea { width:100%; }
+button.go, label.go { font-weight:600; background:var(--ink); color:#fff; border:0; border-radius:8px; padding:7px 16px; }
+button.light, label.light { background:#fff; border:1px solid var(--line); border-radius:8px; padding:5px 12px; }
+button.danger { background:#fff; border:1px solid var(--bad); color:var(--bad); border-radius:8px; padding:5px 12px; }
+.chips span { display:inline-block; background:var(--accent); border-radius:999px; padding:2px 10px; margin:2px 4px 2px 0; font-weight:600; }
+.verdict { padding:8px 12px; border-radius:8px; margin:6px 0; font-weight:600; }
+.verdict.ok { background:var(--okbg); color:var(--ok); }
+.verdict.bad { background:var(--badbg); color:var(--bad); }
+.verdict.info { background:var(--soft); color:var(--ink); font-weight:normal; }
+.pane table th, .pane table td { border-bottom:1px solid #e8eeec; }
+.r { text-align:right; }
+#p-board table td, #p-board table th { text-align:right; white-space:nowrap; }
+#p-board table td.l, #p-board table th.l { text-align:left; }
+.proj #boardTbl { font-size:19px; }
+tr.crisis td { background:#fff3f0; }
+.notes li { margin:2px 0; }
+.gap { color:var(--warn); font-size:12px; }
+.pick { display:inline-block; position:relative; }
+.pick > button { min-width:12em; text-align:left; }
+.pickgrid { position:absolute; z-index:20; left:0; top:100%; background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px; display:grid; grid-template-columns:repeat(3, minmax(130px, 1fr)); gap:4px; width:440px; max-height:60vh; overflow:auto; box-shadow:0 6px 24px #0003; }
+.pickgrid button { text-align:left; background:#fff; border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+.pickgrid button.on { background:var(--accent); font-weight:600; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.seg button { background:#fff; border:0; border-right:1px solid var(--line); padding:5px 14px; }
+.seg button:last-child { border-right:0; }
+.seg button.on { background:var(--ink); color:#fff; }
+pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background:var(--bg); padding:8px; border-radius:6px; }
+#loginBox { position:fixed; inset:0; background:#112d40ee; display:flex; align-items:center; justify-content:center; z-index:150; }
+#loginBox form { background:#fff; padding:20px 24px; border-radius:12px; width:320px; }
+/* inbox */
+.drop { border:2px dashed #9fb6b0; border-radius:12px; padding:18px; text-align:center; background:#f8fbfa; transition:background .15s; }
+.drop.over { background:#eef8de; border-color:var(--accent2); }
+.drop b { font-size:16px; }
+.inbox td { vertical-align:top; font-size:14px; }
+.inbox tr.done td { color:var(--muted); }
+.sent { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:5px; }
+.sent div { border:1px solid var(--line); border-radius:8px; padding:4px 8px; font-size:13px; display:flex; gap:6px; align-items:center; }
+.sent div.yes { background:var(--okbg); border-color:#bfe0c9; }
+.sent div small { margin-left:auto; color:var(--muted); }
+.mapgrid { display:grid; grid-template-columns:1fr 300px; gap:14px; align-items:start; }
+@media (max-width:1100px) { .mapgrid { grid-template-columns:1fr; } }
+.minigrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:4px; max-height:260px; overflow:auto; }
+.minigrid button { border:1px solid var(--line); background:#fff; border-radius:7px; padding:4px 6px; font-size:12.5px; text-align:left; }
+.minigrid button.on { background:var(--accent); font-weight:700; border-color:var(--accent2); }
+#mapSide label { display:block; margin:6px 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="pillbtn" id="guideBtn" type="button" title="Game director guide">? Guide</button>
+  <div class="brand">SUN<small>Dais</small></div>
+  <span class="stat"><small>Class</small><b id="hPeriod">–</b></span>
+  <span class="stat"><small>Turn</small><b id="hTurn" class="num">–</b></span>
+  <ol class="steps" id="steps"></ol>
+  <span class="ghg" title="Greenhouse gas running total"><span>GHG</span> <b id="hGhg" class="num">0</b> <span>/ <span id="hGhgMax">750</span></span> <span class="meter" id="ghgMeter"><i></i></span></span>
+  <button class="livechip" id="liveChip" type="button" title="Live link status"></button>
+  <span id="sync" hidden></span>
+  <span class="sp"></span>
+  <button class="pillbtn" id="codeBtn" type="button">Copy turn code</button>
+  <button class="pillbtn ghost" id="back" type="button" title="Undo the last phase change, and anything done since">◂</button>
+  <button class="pillbtn accent" id="next" type="button">Next phase ▸</button>
+</header>
+<div id="lostBanner" class="lost" hidden></div>
+
+<div class="wrap">
+  <div class="now" id="now"><div id="nowText"></div><div class="acts" id="nowActs"></div></div>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+
+  <section class="pane" id="p-inbox">
+    <div class="grid2">
+      <div>
+        <div class="drop" id="drop" tabindex="0">
+          <b>Paste the Form responses here</b>
+          <p class="hint" style="margin:6px 0">Open the Form's responses in Excel, press <b>Ctrl+A</b>, <b>Ctrl+C</b>, then come back and press <b>Ctrl+V</b> anywhere on this page. You can also drop the downloaded .xlsx or .csv file here.</p>
+          <label class="light" style="cursor:pointer;display:inline-block">Choose a file… <input type="file" id="fileIn" accept=".xlsx,.csv,.tsv,.txt" hidden></label>
+          <button class="light" type="button" id="pasteTry">Paste from clipboard</button>
+        </div>
+        <div class="row"><label><input type="checkbox" id="autoApply"> Apply new codes as soon as they come in, and again after each Next phase</label></div>
+        <div id="inboxSum"></div>
+        <div class="row"><button class="go" id="applyBtn" type="button" disabled>Apply ready codes</button> <span class="hint" id="applyHint"></span></div>
+        <div class="box" id="offersBox" hidden>
+          <h2>Trades waiting for the partner</h2>
+          <div id="offers"></div>
+        </div>
+        <div class="box">
+          <h2>Who has sent this turn</h2>
+          <div class="sent" id="sentGrid"></div>
+        </div>
+        <details class="box"><summary><b>Type or paste one code by hand</b></summary>
+          <textarea id="manualIn" rows="3" placeholder="SUN1|TRD|…"></textarea>
+          <button class="light" id="manualAdd" type="button">Add to inbox</button>
+        </details>
+      </div>
+      <div>
+        <h2>Inbox <span class="hint" id="inboxCount"></span></h2>
+        <div class="row"><span class="seg" id="inboxFilter"></span></div>
+        <table class="inbox"><tbody id="inboxRows"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane proj" id="p-board" hidden>
+    <div class="row"><span class="seg" id="mapMode"></span> <button class="light" id="mapUndo" type="button">Undo map change</button> <span class="grow"></span> <span class="hint">Color</span> <span class="seg" id="mapBy"></span></div>
+    <div class="mapgrid"><div><div id="map"></div><div class="legend" id="mapLegend"></div></div><div class="box" id="mapSide"></div></div>
+    <div class="row"><label><input type="checkbox" id="bigBoard" checked> Projector size table</label></div>
+    <div id="board" style="margin-top:14px"></div>
+    <details style="margin-top:10px"><summary class="hint">Turn code (for copying by hand)</summary><textarea id="codeBox" rows="3" readonly class="code"></textarea></details>
+  </section>
+
+  <section class="pane" id="p-status" hidden>
+    <h2>This turn, country by country</h2>
+    <div id="status"></div>
+  </section>
+
+  <section class="pane" id="p-dir" hidden>
+    <div class="grid2">
+      <div>
+        <div class="box" id="atkBox">
+          <h2>Military attack</h2>
+          <div class="verdict info" id="atkDirNote" hidden></div>
+          <div class="row"><label>Attacker <span class="pick" id="atkA"></span></label> <label>Defender <span class="pick" id="atkD"></span></label></div>
+          <div class="row"><label>Attacking tokens <input type="number" id="atkN" min="0" value="0"></label> <label><input type="checkbox" id="atkHome" checked> Homeland</label></div>
+          <div class="row"><label>Attacking tokens per defending token knocked out <input type="number" id="atkRatio" min="1" step="0.5" value="1.5"></label> <span class="hint">1.5 is Note 84's ⅔ rule. Raise it to make attacks harder.</span></div>
+          <div id="oppBox">
+            <div class="row"><span class="hint">Any other country may choose to send Military to help the attacker or the defender, on a homeland or not (Tillotson, Dec 10). Record what each one sends and what it loses.</span></div>
+            <div class="row"><span class="pick" id="oppC"></span> <span class="seg" id="oppSide"><button type="button" data-s="A">helps attacker</button><button type="button" data-s="D" class="on">helps defender</button></span> <label>sends <input type="number" id="oppP" min="0" value="0"></label> <label>loses <input type="number" id="oppN" min="0" value="0"></label> <button class="light" id="oppAdd" type="button">Add</button></div>
+            <div class="chips" id="oppList"></div>
+          </div>
+          <div class="hint" id="atkHint"></div>
+          <div class="row"><label>Attacker loses <input type="number" id="atkLA" min="0"></label> <label>Defender loses <input type="number" id="atkLD" min="0"></label> <label><input type="checkbox" id="atkWin"> Attacker wins</label></div>
+          <button class="go" id="atkApply">Record attack</button>
+          <p class="hint">An attack uses the attacker's one directive for the turn (Note A7). If the attack came in as a directive from the Form, press <b>Record as attack ▸</b> on that directive instead of Succeeds or Fails: the fight then uses the Military it committed, survivors go back to the attacker, and the result becomes the directive's ruling.</p>
+          <p class="hint">Pre-filled from the rule of thumb: one defending token knocked out per 1.5 attacking tokens (⅔, Note 84), rounded down, up to the whole military (Note 113). The attack wins only if the whole defending military is wiped out (Note 114). If it wins, attacking tokens beyond those needed are left over, and an attacker with tokens left over occupies the country, which keeps it in crisis until you press "has left" on Turn status (Tillotson, Dec 9). If it doesn't win, all attacking tokens are knocked out (Note 110). The dais and the AI bot can change any number (Note 117).</p>
+        </div>
+      </div>
+      <div>
+        <h2>Directives</h2>
+        <div id="dirList"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="p-res" hidden>
+    <div class="grid2">
+      <div class="box">
+        <h2>New SUN resolution</h2>
+        <div class="row"><label>Number <input type="number" id="resN" min="1" value="1"></label> <label>Title <input id="resT" size="28"></label></div>
+        <button class="go" id="resAdd">Open resolution</button>
+        <p class="hint">Open resolutions go out in the turn code, so players can pick them on the Planner's Offering tab. Offerings leave the game when applied, pass or fail.</p>
+      </div>
+      <div id="resList"></div>
+    </div>
+  </section>
+
+  <section class="pane" id="p-log" hidden>
+    <h2>Action log</h2>
+    <p class="hint">Undo removes an action and replays everything after it. If a later action no longer works, it's flagged in red.</p>
+    <div id="log"></div>
+  </section>
+
+  <section class="pane" id="p-setup" hidden>
+    <div class="grid2">
+      <div>
+        <div class="box" style="border-color:var(--accent2);border-width:2px">
+          <h2>Class Form link (do this once)</h2>
+          <p class="hint">This lets every Planner open the Form already filled in, so students only press Submit.</p>
+          <ol class="hint" style="padding-left:18px;margin:6px 0">
+            <li>Make one Microsoft Form with one <b>Long answer</b> text question called <b>Planner code</b>. In Settings, turn on <b>Only people in my organization can respond</b> and <b>Record name</b>.</li>
+            <li>In the Form, open <b>…</b> (More options) → <b>Get pre-filled URL</b>. Type <b>CODE</b> as the answer, then <b>Get pre-filled link</b> and copy it.</li>
+            <li>Paste it below. It goes out with every turn code, so students never type it.</li>
+          </ol>
+          <input id="formLinkIn" style="width:100%" placeholder="https://forms.office.com/Pages/ResponsePage.aspx?id=…&r…=CODE">
+          <div class="row"><button class="go" id="formLinkSave" type="button">Save link</button> <button class="light" id="formLinkTest" type="button">Test it</button> <span class="hint" id="formLinkNote"></span></div>
+          <p class="hint">No pre-filled link option? Paste the Form's normal link instead. Students' codes are then copied for them, and they paste once into the Form.</p>
+        </div>
+        <div class="box" id="liveBox" style="border-color:var(--accent2);border-width:2px">
+          <h2>Live link</h2>
+          <p class="hint">Sends the turn code to every Planner the moment it changes, and brings students' plans straight into the Inbox, through five public relays at once (EMQX, Nostr, PubNub, a WebTorrent tracker, ntfy.sh). If none get through, the Form and Teams still work as before.</p>
+          <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
+          <div id="liveList"></div>
+          <p class="hint">Planners join by themselves when they paste one turn code from Teams (the key is inside it), or they can type the class key on their Planner.</p>
+          <h3>Message to every Planner</h3>
+          <div class="row"><input id="sayIn" class="grow" placeholder="e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
+        </div>
+        <div class="box">
+          <h2>Delegation PINs</h2>
+          <p class="hint">Anyone with the class key could send a code pretending to be another country. With PINs on, each Planner asks for its country's 4-digit PIN once, and live codes without the right PIN are held back. Hand out the PINs on paper.</p>
+          <div class="row"><button class="go" id="pinToggle" type="button"></button> <button class="light" id="pinPrint" type="button">Print PIN slips</button></div>
+          <div id="pinList"></div>
+        </div>
+        <div class="box">
+          <h2>Save and load the game</h2>
+          <div class="row"><span class="hint">Class</span> <span class="seg" id="periodSel"><button type="button" data-p="P2">P2</button><button type="button" data-p="P3">P3</button></span></div>
+          <p class="hint" id="storeHint">Each class is saved in this browser as you go. At the end of every class, press <b>Save game file</b>: it downloads a .json file named with the class and turn.</p>
+          <div class="row"><button class="go" id="backup">Save game file (download)</button> <label class="go" style="border-radius:8px;padding:6px 14px;cursor:pointer;display:inline-block">Load saved game… <input type="file" id="restore" accept=".json,application/json" hidden></label></div>
+          <p class="hint"><b>To continue a saved game:</b> press <b>Load saved game…</b>, find the .json file you saved (usually in Downloads), and open it.</p>
+        </div>
+        <div class="box">
+          <h2>Starting numbers</h2>
+          <p class="hint">Load the JSON exported from the country weighting app. Its Start numbers become opening holdings, and its levels become opening engine levels. Only allowed before turn 1.</p>
+          <label class="light" style="cursor:pointer;display:inline-block">Load weighting JSON <input type="file" id="loadCfg" accept=".json" hidden></label>
+          <div id="cfgInfo" class="hint"></div>
+        </div>
+        <div class="box">
+          <h2>Student school emails</h2>
+          <p class="hint">Stops students sending codes for another country. With <b>Record name</b> on in the Form, paste one line per country here: the country, its ISO code or the student's name, and their school email, for example <code>United States, aden@school.org</code>. Rows sent from a different login are held back and flagged.</p>
+          <textarea id="emailIn" rows="5" placeholder="United States, student@school.org"></textarea>
+          <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span></div>
+          <div id="emailList"></div>
+        </div>
+        <div class="box">
+          <h2>Correction</h2>
+          <div class="row"><label>Country <span class="pick" id="adjC"></span></label></div>
+          <div class="row" id="adjFields"></div>
+          <div class="row"><label>Reason <input id="adjWhy" size="30"></label> <button class="go" id="adjApply">Apply correction</button></div>
+          <div class="row"><button class="danger" id="crisisBtn">Put this country in crisis</button></div>
+        </div>
+        <div class="box" id="serverBox" hidden>
+          <h2>Online desk</h2>
+          <div class="row"><button class="light" id="logCsv">Download action log</button> <button class="light" id="logout">Log out</button></div>
+          <h2 style="margin-top:10px">Desk password</h2>
+          <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
+          <div class="hint" id="pwNote"></div>
+        </div>
+        <div class="box"><button class="danger" id="resetGame">Start this class over</button></div>
+      </div>
+      <div class="box">
+        <h2>Settings for gaps in the rules</h2>
+        <p class="hint">Each of these covers something the rules don't settle yet. Change them only before turn 1.</p>
+        <div id="settings"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="guide" hidden role="dialog" aria-label="Game director guide"><div class="box">
+<h2>Game director guide</h2>
+<p>Students plan on their own Planner and send their whole plan with one click: the class Form opens already filled in and they press Submit. You paste the Form's responses here, and the dais checks and applies every code. You never type numbers by hand.</p>
+<h3>Once, before turn 1</h3>
+<ol>
+<li><b>Setup → Class Form link:</b> make the one-question Form and paste its pre-filled link (the steps are on that box).</li>
+<li>Check the starting numbers and settings. Press <b>Start turn 1</b>.</li>
+</ol>
+<h3>Every turn</h3>
+<ol>
+<li><b>News and income.</b> Read the news. Income is already in. Press <b>Copy turn code</b> and paste it in the class Teams channel. Students press Ctrl+V on their Planner.</li>
+<li><b>Trading.</b> Press Next phase. Students agree trades and send their plans (they can send upgrades and directives at the same time). Near the cutoff, copy all the Form responses in Excel and press <b>Ctrl+V</b> on this page. New codes apply by themselves; spending codes wait for Spending. The <b>Who has sent</b> box shows who's missing.</li>
+<li><b>Spending.</b> Press Next phase: maintenance is drawn, and spending codes that were waiting apply. Paste the Form responses again for late ones. Rule on directives and resolutions. Copy the turn code to Teams if students need their new numbers.</li>
+<li>Press <b>Start turn …</b> to begin the next turn. Repeat.</li>
+</ol>
+<h3>Good to know</h3>
+<div class="msg info">
+• Paste the whole sheet every time. Codes already applied are skipped, so nothing happens twice.<br>
+• The header's <b>Copy turn code</b> button glows when the numbers have changed since you last copied it.<br>
+• Clicked Next phase by mistake? <b>◂ Back</b> undoes it and what it did by itself, after you confirm.<br>
+• Mistakes: <b>Log → Undo</b> replays everything after it. <b>Setup → Correction</b> changes holdings, with a logged reason.<br>
+• End of every class: <b>Setup → Save game file</b>.
+</div>
+<button class="btn primary gclose" type="button">Got it</button>
+</div></div>
+<div id="loginBox" hidden><form id="loginForm" autocomplete="off"><h2>SUN dais · desk password</h2><p class="hint">Enter the desk password for this class.</p><input type="password" id="loginPw" style="width:100%"><p class="hint" id="loginNote"></p><button class="go" type="submit">Open the dais</button></form></div>
+
+<script src="store.js"></script>
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script src="codes.js"></script>
+<script src="map-data.js"></script>
+<script src="map.js"></script>
+<script src="xlsx-lite.js"></script>
+<script src="net.js"></script>
+<script src="dais.js"></script>
+</body>
+</html>
