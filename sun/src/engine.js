@@ -520,7 +520,7 @@
       return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
     }
 
-    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => [u.c, u.prov, u.n, u.type === "inf" ? 0 : u.type]) }); // compact map military for the turn code
+    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => u.prov + ":" + u.n + (u.c !== provHome(u.prov) ? "@" + u.c : "") + (u.type !== "inf" ? "~" + u.type : "")).join(",") }); // compact map military for the turn code: "USA-3:4,RUS-1:2@USA"
     return { settings: S, codes, stateCode, milOf, ownerOf, cname, initial, apply, replay, check };
   }
 

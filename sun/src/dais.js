@@ -571,7 +571,7 @@ function troopProv(p, own) {
 function lineUpAttack(u, target) {
   const st = view.state, own = engine.ownerOf(st, target);
   atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = u.n;
-  $("atkHome").checked = provHome(target) === own; atkMap = { units: [u.id], toProv: target };
+  $("atkHome").checked = !!SunMap.prov(target)?.cap && provHome(target) === own; atkMap = { units: [u.id], toProv: target };
   showTab("dir"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
 }
 function renderTroopSide(st, box, H) {
@@ -762,7 +762,7 @@ function renderDirectives(st) {
 function mapOrder(d) {
   const m = /\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)\]/.exec(d.say || d.text || ""); if (!m) return;
   const st = view.state, own = engine.ownerOf(st, m[1]), u = st.units.find((v) => v.c === d.c && v.prov === m[2]);
-  $("atkD").value = own; $("atkHome").checked = provHome(m[1]) === own;
+  $("atkD").value = own; $("atkHome").checked = !!SunMap.prov(m[1])?.cap && provHome(m[1]) === own;
   atkMap = { units: u ? [u.id] : [], toProv: m[1] };
 }
 let atkMap = null; // { units, toProv } when the attack was lined up on the map

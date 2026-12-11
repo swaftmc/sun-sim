@@ -334,7 +334,7 @@ function upgCost(from, to) { let c = 0; for (let l = from + 1; l <= to; l++) c +
 // Attack order (Dec 11): a directive that names a battalion and a province. It goes in the directive text, so it
 // works over the Form too, and the dais lines the fight up on its map from it.
 const milNow = () => board()?.mil || { o: {}, u: [] };
-const unitsNow = () => (milNow().u || []).map((u) => Array.isArray(u) ? { c: u[0], prov: u[1], n: u[2], type: u[3] || "inf" } : u);
+const unitsNow = () => SunMap.units(milNow());
 const provOwner = (id) => milNow().o?.[id] || String(id).split("-")[0];
 const provLabel = (id) => { const p = SunMap.prov(id); return p ? (p.name || id) + " (" + id + ")" : id; };
 const ATK_RE = /^\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)\]\s*/;

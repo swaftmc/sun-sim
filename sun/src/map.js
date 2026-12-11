@@ -102,22 +102,36 @@
       pins.append(g);
     }
     svg.append(pins);
-    if (P && mil.u && mil.u.length) { // infantry battalions, one chip per battalion, stacked in their province
+    if (P && units(mil).length) { // infantry battalions, one chip per battalion, stacked in their province
       const at = {}; for (const p of P.provinces) at[p.id] = p;
       const ug = mk("g", { class: "units" }), stack = {};
-      for (const raw of mil.u) {
-        const u = Array.isArray(raw) ? { c: raw[0], prov: raw[1], n: raw[2], type: raw[3] || "inf" } : raw;
+      for (const u of units(mil)) {
         const p = at[u.prov]; if (!p) continue;
         const k = stack[u.prov] = (stack[u.prov] || 0) + 1;
-        const g = mk("g", { class: "unit" + (u.c === o.mine ? " mine" : "") + (o.selUnit && u.id === o.selUnit ? " sel" : "") + (o.onUnit ? " click" : "") + (o.unitCls ? " " + o.unitCls(u) : ""), transform: "translate(" + (p.x) + "," + (p.y + 9 + (k - 1) * 11) + ")" });
+        const g = mk("g", { class: "unit" + (u.c === o.mine ? " mine" : "") + (o.selUnit && u.id === o.selUnit ? " sel" : "") + (o.onUnit ? " click" : "") + (o.unitCls ? " " + o.unitCls(u) : ""), "data-x": p.x, "data-y": p.y, "data-k": k });
         g.append(mk("rect", { x: -17, y: -5.5, width: 34, height: 11, rx: 2.5 }));
         const t = mk("text", { y: 3 }); t.textContent = "⚔ " + u.c + " " + u.n; g.append(t);
         const tt = mk("title"); tt.textContent = "Infantry: " + u.n + " Military of " + (o.nameOf ? o.nameOf(u.c) : u.c) + " in " + (p.name || p.id); g.append(tt);
         if (o.onUnit) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onUnit(u, p); });
         ug.append(g);
       }
-      svg.append(ug);
+      // Zoomed out, one chip per army and country instead (the province chips show once you zoom in).
+      const agg = mk("g", { class: "units agg" }), sums = {};
+      for (const u of units(mil)) { const home = u.prov.split("-")[0], k = home + "|" + u.c; sums[k] = (sums[k] || 0) + u.n; }
+      const per = {};
+      for (const [k, n] of Object.entries(sums)) {
+        const [home, c] = k.split("|"), x = M.countries[home]; if (!x) continue;
+        const i = per[home] = (per[home] || 0) + 1;
+        const g = mk("g", { class: "unit" + (c === o.mine ? " mine" : "") + (o.unitCls ? " " + o.unitCls({ c }) : ""), transform: "translate(" + x.c[0] + "," + (x.c[1] + 10 + (i - 1) * 12) + ")" });
+        g.append(mk("rect", { x: -18, y: -5.5, width: 36, height: 11, rx: 2.5 }));
+        const t = mk("text", { y: 3 }); t.textContent = "⚔ " + c + " " + n; g.append(t);
+        const tt = mk("title"); tt.textContent = n + " Military of " + (o.nameOf ? o.nameOf(c) : c) + (c === home ? "" : " in " + (o.nameOf ? o.nameOf(home) : home)) + ". Zoom in to see each battalion."; g.append(tt);
+        agg.append(g);
+      }
+      svg.append(ug, agg);
     }
+    svg.classList.toggle("far", (host._vb ? host._vb[2] : M.w) > 520);
+    sizeUnits(svg, host._vb ? host._vb[2] : M.w);
     if (o.draft && o.draft.length) {
       const d = mk("g", { class: "draft" });
       d.append(mk("polyline", { points: o.draft.map((p) => p.join(",")).join(" ") }));
@@ -128,6 +142,17 @@
     attachZoom(host, svg);
     host.replaceChildren(zoomButtons(host, svg));
     return svg;
+  }
+  // Battalions from the engine ({ id, c, prov, n, type }), the turn code's string ("USA-3:4,RUS-1:2@USA") or older arrays.
+  function units(mil) {
+    const u = mil && mil.u; if (!u) return [];
+    if (typeof u === "string") return u.split(",").filter(Boolean).map((t) => { const m = /^([A-Z]{3}-\d+):(\d+)(?:@([A-Z]{3}))?(?:~(\w+))?$/.exec(t); return m && { prov: m[1], n: +m[2], c: m[3] || m[1].split("-")[0], type: m[4] || "inf" }; }).filter(Boolean);
+    return u.map((r) => Array.isArray(r) ? { c: r[0], prov: r[1], n: r[2], type: r[3] || "inf" } : r);
+  }
+  // Battalion chips keep about the same size on screen as you zoom in, so they don't cover the provinces.
+  function sizeUnits(svg, w) {
+    const k = Math.max(0.22, Math.min(1, w / root.SUN_MAP.w * 1.5));
+    for (const g of svg.querySelectorAll(".units:not(.agg) .unit")) { const x = +g.dataset.x, y = +g.dataset.y, i = +g.dataset.k; g.setAttribute("transform", "translate(" + x + "," + (y + (9 + (i - 1) * 11) * k) + ") scale(" + k + ")"); }
   }
   function toMap(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(q.x), Math.round(q.y)]; }
   function startDrag(e, svg, g, m, o) {
@@ -140,9 +165,9 @@
   // Wheel or pinch to zoom, drag to pan. The view is kept on the host, so redraws keep the same zoom.
   function attachZoom(host, svg) {
     const M = root.SUN_MAP;
-    const set = (vb) => { const w = Math.max(80, Math.min(M.w, vb[2])), h = w * M.h / M.w; const x = Math.max(-40, Math.min(M.w - w + 40, vb[0])), y = Math.max(-40, Math.min(M.h - h + 40, vb[1])); host._vb = [x, y, w, h].map((v) => Math.round(v * 10) / 10); svg.setAttribute("viewBox", host._vb.join(" ")); };
+    const set = (vb) => { const w = Math.max(80, Math.min(M.w, vb[2])), h = w * M.h / M.w; const x = Math.max(-40, Math.min(M.w - w + 40, vb[0])), y = Math.max(-40, Math.min(M.h - h + 40, vb[1])); host._vb = [x, y, w, h].map((v) => Math.round(v * 10) / 10); svg.setAttribute("viewBox", host._vb.join(" ")); svg.classList.toggle("far", w > 520); sizeUnits(svg, w); };
     svg._zoom = (f, cx, cy) => { const vb = host._vb || [0, 0, M.w, M.h]; const w = vb[2] * f, h = vb[3] * f; cx ??= vb[0] + vb[2] / 2; cy ??= vb[1] + vb[3] / 2; set([cx - (cx - vb[0]) * f, cy - (cy - vb[1]) * f, w, h]); };
-    svg._reset = () => { host._vb = null; svg.setAttribute("viewBox", "0 0 " + M.w + " " + M.h); };
+    svg._reset = () => { host._vb = null; svg.setAttribute("viewBox", "0 0 " + M.w + " " + M.h); svg.classList.add("far"); sizeUnits(svg, M.w); };
     svg.addEventListener("wheel", (e) => { e.preventDefault(); const [x, y] = toMap(svg, e); svg._zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, x, y); }, { passive: false });
     let drag = null;
     svg.addEventListener("pointerdown", (e) => { if (e.button !== 0 || e.target.closest(".pin.drag")) return; drag = { x: e.clientX, y: e.clientY, vb: (host._vb || [0, 0, M.w, M.h]).slice(), moved: false }; });
@@ -165,5 +190,5 @@
   }
   // A light-to-dark scale for "color by resource".
   function scale(v, max, hue = 95) { if (!max) return LAND; const t = Math.max(0, Math.min(1, v / max)); return `hsl(${hue} ${55 + 25 * t}% ${82 - 42 * t}%)`; }
-  root.SunMap = { draw, scale, MARKERS, LAND, provsOf: (c) => (root.SUN_PROVINCES?.provinces || []).filter((p) => p.c === c), prov: (id) => (root.SUN_PROVINCES?.provinces || []).find((p) => p.id === id) };
+  root.SunMap = { draw, scale, MARKERS, LAND, units, provsOf: (c) => (root.SUN_PROVINCES?.provinces || []).filter((p) => p.c === c), prov: (id) => (root.SUN_PROVINCES?.provinces || []).find((p) => p.id === id) };
 })(typeof globalThis !== "undefined" ? globalThis : this);
