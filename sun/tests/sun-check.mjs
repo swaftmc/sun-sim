@@ -148,4 +148,22 @@ ok(C.formUrl("https://forms.office.com/x?id=AB&r1=%22CODE%22", "A B") === "https
   const tcU = C.stateCode(sq.e.stateCode(sq.st), { upk: "sqrt" });
   ok(C.parseState(tcU).upk === "sqrt" && C.parseState(C.stateCode(all.e.stateCode(all.st), { upk: "all" })).upk === null, "upkeep scale rides in the turn code only when it isn't the default");
 }
+// lowering an engine (Dec 11, parent): gives back 75% of what those levels cost
+{
+  const e = E.create(D.P2), base = [{ type: "advance", id: "d0" }];
+  const lv0 = e.replay(base).state.countries.DEU.levels.F;
+  const up = { type: "upgrade", id: "d1", c: "DEU", eng: "F", to: lv0 + 1, pay: { L: (lv0 + 1) ** 2 - 1, E: 1 }, override: true };
+  const r0 = e.replay(base).state.countries.DEU, r1 = e.replay([...base, up]).state.countries.DEU;
+  const r2 = e.replay([...base, up, { type: "upgrade", id: "d2", c: "DEU", eng: "F", to: lv0, override: true }]);
+  const back = Math.floor(0.75 * (lv0 + 1) ** 2), x = r2.state.countries.DEU;
+  ok(!r2.broken.length && x.levels.F === lv0 && (x.hold.L - r1.hold.L) + (x.hold.E - r1.hold.E) === back && x.hold.L - r1.hold.L >= x.hold.E - r1.hold.E, "lowering gives back 75%, split like it was paid");
+  ok(r2.state.notes.some((t) => /lowered its/.test(t)), "lowering is noted");
+  const h = e.replay([...base, { type: "upgrade", id: "d3", c: "USA", eng: "E", to: e.replay(base).state.countries.USA.levels.E - 1, override: true }]);
+  const lvU = e.replay(base).state.countries.USA.levels.E;
+  if (lvU > 1) { const got = (h.state.countries.USA.hold.L - e.replay(base).state.countries.USA.hold.L) + (h.state.countries.USA.hold.T - e.replay(base).state.countries.USA.hold.T); ok(!h.broken.length && got === Math.floor(0.75 * lvU * lvU), "lowering with no record splits half and half"); }
+  const lowest = Object.entries(r0.levels).find(([, l]) => l === 1);
+  if (lowest) { const b = e.replay([...base, { type: "upgrade", id: "d4", c: "DEU", eng: lowest[0], to: 0, override: true }]); ok(b.broken.length === 1, "can't lower below level 1"); }
+  const lim = e.replay([...base, up, { type: "upgrade", id: "d2", c: "DEU", eng: "F", to: lv0, override: true }]).state.countries.DEU.raised;
+  ok(lim === 1, "lowering doesn't use up the levels-per-turn limit");
+}
 console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);

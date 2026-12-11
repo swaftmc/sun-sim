@@ -142,7 +142,7 @@ function describe(ev) {
   switch (ev.type) {
     case "trade": return `${cname(s.c)} gives ${amt(s.give)} to ${cname(s.to)} and gets ${amt(s.get)}`;
     case "maint": return `${cname(s.c)} pays maintenance: ${amt(s.pay)}`;
-    case "upgrade": return `${cname(s.c)} raises ${LABEL[s.eng]} from ${s.from} to ${s.to}, paying ${amt(s.pay)}`;
+    case "upgrade": return s.to < s.from ? `${cname(s.c)} lowers ${LABEL[s.eng]} from ${s.from} to ${s.to} and gets back 75% of the cost` : `${cname(s.c)} raises ${LABEL[s.eng]} from ${s.from} to ${s.to}, paying ${amt(s.pay)}`;
     case "offer": return `${cname(s.c)} pledges ${amt(s.give)} to Resolution ${s.res}`;
     case "directive": return `${cname(s.c)} directive${s.with.length ? " with " + s.with.map(cname).join(", ") : ""}, committing ${amt(s.give)}`;
   }
