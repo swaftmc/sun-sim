@@ -804,6 +804,15 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
     }
     const ruleErr = (cond, msg) => { if (!cond) { const e = Error(msg + " (The dais can overrule this.)"); e.rule = true; throw e; } };
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
+    // What lowering an engine from `from` to `to` gives back: 75% of those levels' cost (level squared each, rounded
+    // down), split between the engine's two inputs in the same mix the country paid for its upgrades of that engine
+    // (half and half when there's no record, for levels it started with).
+    function refundOf(x, eng, from, to) {
+      let cost = 0; for (let l = to + 1; l <= from; l++) cost += l * l;
+      const total = Math.floor(cost * 0.75), [a, b] = ENGINES[eng], p = x.upPaid?.[eng], sum = p ? (p[a] || 0) + (p[b] || 0) : 0;
+      const ra = sum ? Math.round(total * (p[a] || 0) / sum) : Math.ceil(total / 2);
+      return { [a]: ra, [b]: total - ra };
+    }
     function spend(st, c, amounts, why) {
       const h = country(st, c).hold;
       for (const [k, n] of Object.entries(amounts)) {
@@ -967,6 +976,14 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
           const x = country(st, c); need(ENGINES[eng], "Unknown engine.");
           const from = x.levels[eng];
           if (s) need(s.from === from, cname(c) + "'s " + LABEL[eng] + " engine is at level " + from + ", not " + s.from + ". The slip was made from old numbers.");
+          if (to < from) { // Dec 11 (parent): lowering an engine gives back 75% of what those levels cost
+            need(to >= 1, "An engine can't go below level 1.");
+            const [a, b] = ENGINES[eng], back = refundOf(x, eng, from, to);
+            x.hold[a] += back[a]; x.hold[b] += back[b]; x.levels[eng] = to;
+            st.notes.push(cname(c) + " lowered its " + LABEL[eng] + " engine from level " + from + " to " + to + " and got back " + amountsText(back) + " (75%).");
+            if (s) st.usedSlips[s.id] = ev.id;
+            break;
+          }
           need(to > from && to <= S.maxLevel, "Target level must be above " + from + " and at most " + S.maxLevel + ".");
           need(x.raised + (to - from) <= S.maxLevelsPerTurn, "That's " + (x.raised + to - from) + " levels this turn for " + cname(c) + " (already raised " + x.raised + "). The limit is " + S.maxLevelsPerTurn + " across all engines.");
           let cost = 0; for (let l = from + 1; l <= to; l++) cost += l * l;
@@ -976,6 +993,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
           need((pay[a] || 0) + (pay[b] || 0) === cost, "The cost is " + cost + ", but the payment is " + ((pay[a] || 0) + (pay[b] || 0)) + ".");
           spend(st, c, pay, "upgrade");
           x.levels[eng] = to; x.raised += to - from;
+          const paid = ((x.upPaid ||= {})[eng] ||= {}); paid[a] = (paid[a] || 0) + (pay[a] || 0); paid[b] = (paid[b] || 0) + (pay[b] || 0); // the mix a later lowering gives back
           if (s) st.usedSlips[s.id] = ev.id;
           break;
         }
@@ -2562,7 +2580,7 @@ function describe(ev) {
   switch (ev.type) {
     case "trade": return `${cname(s.c)} gives ${amt(s.give)} to ${cname(s.to)} and gets ${amt(s.get)}`;
     case "maint": return `${cname(s.c)} pays maintenance: ${amt(s.pay)}`;
-    case "upgrade": return `${cname(s.c)} raises ${LABEL[s.eng]} from ${s.from} to ${s.to}, paying ${amt(s.pay)}`;
+    case "upgrade": return s.to < s.from ? `${cname(s.c)} lowers ${LABEL[s.eng]} from ${s.from} to ${s.to} and gets back 75% of the cost` : `${cname(s.c)} raises ${LABEL[s.eng]} from ${s.from} to ${s.to}, paying ${amt(s.pay)}`;
     case "offer": return `${cname(s.c)} pledges ${amt(s.give)} to Resolution ${s.res}`;
     case "directive": return `${cname(s.c)} directive${s.with.length ? " with " + s.with.map(cname).join(", ") : ""}, committing ${amt(s.give)}`;
   }

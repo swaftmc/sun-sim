@@ -359,9 +359,9 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 
     <div class="pane" id="pane-UPG" hidden>
       <h2>Upgrade an engine</h2>
-      <p class="hint">An engine makes that resource every turn. Each new level costs that level squared, paid with the engine's two inputs, at least 1 of each. You can raise <span id="upgMax">2</span> levels per turn in total. Upgrades happen in Spending.</p>
+      <p class="hint">An engine makes that resource every turn. Each new level costs that level squared, paid with the engine's two inputs, at least 1 of each. You can raise <span id="upgMax">2</span> levels per turn in total. Upgrades happen in Spending. You can also lower an engine (−1 or −2): you get back 75% of what those levels cost.</p>
       <div class="engines" id="upgEng"></div>
-      <div class="row" style="margin-top:12px"><b>Raise by</b> <span class="seg" id="upgBy"></span> <span id="upgCost" class="grow"></span></div>
+      <div class="row" style="margin-top:12px"><b>Change by</b> <span class="seg" id="upgBy"></span> <span id="upgCost" class="grow"></span></div>
       <table class="give-get" style="max-width:420px"><tbody id="upgRows"></tbody></table>
     </div>
 
@@ -700,6 +700,15 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     }
     const ruleErr = (cond, msg) => { if (!cond) { const e = Error(msg + " (The dais can overrule this.)"); e.rule = true; throw e; } };
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
+    // What lowering an engine from `from` to `to` gives back: 75% of those levels' cost (level squared each, rounded
+    // down), split between the engine's two inputs in the same mix the country paid for its upgrades of that engine
+    // (half and half when there's no record, for levels it started with).
+    function refundOf(x, eng, from, to) {
+      let cost = 0; for (let l = to + 1; l <= from; l++) cost += l * l;
+      const total = Math.floor(cost * 0.75), [a, b] = ENGINES[eng], p = x.upPaid?.[eng], sum = p ? (p[a] || 0) + (p[b] || 0) : 0;
+      const ra = sum ? Math.round(total * (p[a] || 0) / sum) : Math.ceil(total / 2);
+      return { [a]: ra, [b]: total - ra };
+    }
     function spend(st, c, amounts, why) {
       const h = country(st, c).hold;
       for (const [k, n] of Object.entries(amounts)) {
@@ -863,6 +872,14 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
           const x = country(st, c); need(ENGINES[eng], "Unknown engine.");
           const from = x.levels[eng];
           if (s) need(s.from === from, cname(c) + "'s " + LABEL[eng] + " engine is at level " + from + ", not " + s.from + ". The slip was made from old numbers.");
+          if (to < from) { // Dec 11 (parent): lowering an engine gives back 75% of what those levels cost
+            need(to >= 1, "An engine can't go below level 1.");
+            const [a, b] = ENGINES[eng], back = refundOf(x, eng, from, to);
+            x.hold[a] += back[a]; x.hold[b] += back[b]; x.levels[eng] = to;
+            st.notes.push(cname(c) + " lowered its " + LABEL[eng] + " engine from level " + from + " to " + to + " and got back " + amountsText(back) + " (75%).");
+            if (s) st.usedSlips[s.id] = ev.id;
+            break;
+          }
           need(to > from && to <= S.maxLevel, "Target level must be above " + from + " and at most " + S.maxLevel + ".");
           need(x.raised + (to - from) <= S.maxLevelsPerTurn, "That's " + (x.raised + to - from) + " levels this turn for " + cname(c) + " (already raised " + x.raised + "). The limit is " + S.maxLevelsPerTurn + " across all engines.");
           let cost = 0; for (let l = from + 1; l <= to; l++) cost += l * l;
@@ -872,6 +889,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
           need((pay[a] || 0) + (pay[b] || 0) === cost, "The cost is " + cost + ", but the payment is " + ((pay[a] || 0) + (pay[b] || 0)) + ".");
           spend(st, c, pay, "upgrade");
           x.levels[eng] = to; x.raised += to - from;
+          const paid = ((x.upPaid ||= {})[eng] ||= {}); paid[a] = (paid[a] || 0) + (pay[a] || 0); paid[b] = (paid[b] || 0) + (pay[b] || 0); // the mix a later lowering gives back
           if (s) st.usedSlips[s.id] = ev.id;
           break;
         }
@@ -4635,11 +4653,12 @@ function project() {
   const raised = {};
   for (const it of items.filter((x) => x.kind !== "TRD")) {
     for (const [k, v] of Object.entries(it.d.give || it.d.pay || {})) h[k] -= v;
+    for (const [k, v] of Object.entries(it.d.back || {})) h[k] += v; // lowering an engine: about 75% back
     if (it.kind === "UPG") { l[it.d.eng] = it.d.to; raised[it.d.eng] = (raised[it.d.eng] || 0) + it.d.to - it.d.from; }
   }
   return { now: me, h, l, afterTrades, afterMaint, maint, items };
 }
-const raisedThisTurn = () => thisTurn().filter((it) => it.kind === "UPG" && status(it) !== "bad").reduce((t, it) => t + it.d.to - it.d.from, 0);
+const raisedThisTurn = () => thisTurn().filter((it) => it.kind === "UPG" && status(it) !== "bad").reduce((t, it) => t + Math.max(0, it.d.to - it.d.from), 0);
 
 // ---------- turn code in ----------
 function loadCode(text, opts = {}) {
@@ -4869,10 +4888,12 @@ function renderUpgrade() {
     b.setAttribute("aria-pressed", ui.eng === k); b.onclick = () => { ui.eng = k; autoPay = true; renderUpgrade(); refresh(); }; return b;
   }));
   const k = ui.eng, from = p.l[k], left = settings.maxLevelsPerTurn - raisedThisTurn();
-  const opts = [1, 2].filter((d) => d <= Math.max(0, left) && from + d <= settings.maxLevel);
+  const opts = [1, 2].filter((d) => d <= Math.max(0, left) && from + d <= settings.maxLevel).concat([-1, -2].filter((d) => from + d >= 1)); // Dec 11: lowering gives back 75%
   if (!opts.includes(ui.by)) ui.by = opts[0] || 0;
-  $("upgBy").replaceChildren(...(opts.length ? opts.map((d) => { const b = el("button", { type: "button", textContent: "+" + d + " → Lv " + (from + d) }); b.setAttribute("aria-pressed", ui.by === d); b.onclick = () => { ui.by = d; autoPay = true; renderUpgrade(); refresh(); }; return b; }) : [el("span", { className: "hint", style: "padding:6px 10px", textContent: left <= 0 ? "No levels left this turn" : "Already at the top level" })]));
+  $("upgBy").replaceChildren(...(opts.length ? opts.map((d) => { const b = el("button", { type: "button", textContent: (d > 0 ? "+" + d : "−" + -d) + " → Lv " + (from + d), title: d < 0 ? "Lower this engine and get back 75% of what those levels cost" : "" }); b.setAttribute("aria-pressed", ui.by === d); b.onclick = () => { ui.by = d; autoPay = true; renderUpgrade(); refresh(); }; return b; }) : [el("span", { className: "hint", style: "padding:6px 10px", textContent: left <= 0 ? "No levels left this turn" : "Already at the top level" })]));
   const to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
+  $("upgRows").hidden = ui.by < 0;
+  if (ui.by < 0) { const back = downBack(k, from, to); $("upgCost").replaceChildren(el("span", {}, "You get back ", el("b", { textContent: words(back) }), el("span", { className: "hint", textContent: " (75% of " + [...Array(-ui.by)].map((_, i) => (from - i) + "²").join(" + ") + " = " + upgCost(to, from) + "; the dais splits it the way you paid for this engine, half and half if it has no record)" }))); return; }
   $("upgCost").replaceChildren(ui.by ? el("span", {}, "Cost ", el("b", { textContent: cost }), el("span", { className: "hint", textContent: " (" + [...Array(ui.by)].map((_, i) => (from + i + 1) + "²").join(" + ") + ")" })) : "");
   if ($("upgRows").dataset.eng !== k) {
     $("upgRows").dataset.eng = k; $("upgRows").replaceChildren();
@@ -4891,6 +4912,8 @@ function renderUpgrade() {
 }
 let autoPay = true;
 function upgCost(from, to) { let c = 0; for (let l = from + 1; l <= to; l++) c += l * l; return c; }
+// Lowering an engine: 75% of the levels' cost, rounded down; shown half and half (the dais uses the mix you paid).
+function downBack(k, from, to) { const t = Math.floor(upgCost(to, from) * 0.75), [a, b] = ENGINES[k]; return { [a]: Math.ceil(t / 2), [b]: t - Math.ceil(t / 2) }; }
 
 // Attack order (Dec 11): a directive that names a battalion and a province. It goes in the directive text, so it
 // works over the Form too, and the dais lines the fight up on its map from it.
@@ -4973,6 +4996,12 @@ function build() {
     const mirror = el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) });
     $("trdMirror").replaceChildren(...(!to ? [] : liveUp() ? [el("b", { textContent: "This sends a trade request to " + playerOf(to) + " (" + nameOf(to) + ")." }), el("div", { textContent: "They press Accept on their Planner. If it doesn't show up for them, they add it by hand:" }), mirror]
       : [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), mirror]));
+  } else if (kind === "UPG" && ui.by < 0) { // lowering an engine
+    const k = ui.eng, from = p.l[k], to = from + ui.by, back = downBack(k, from, to);
+    body = `eng=${k};from=${from};to=${to};pay=`; d = { eng: k, from, to, pay: {}, back };
+    summary = LABEL[k] + " engine Lv " + from + " → " + to + " (lowered) · get back about " + words(back);
+    msgs.push(["warn", "Lowering an engine makes less " + LABEL[k] + " every turn from now on. You get back 75% of what those levels cost."]);
+    if (KIND_PHASE.UPG !== b.phase) msgs.push(["info", "The dais applies this in Spending, after maintenance."]);
   } else if (kind === "UPG") {
     const k = ui.eng, from = p.l[k], to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
     const pa = n($("upg" + a)?.value), pb = n($("upg" + bb)?.value);
