@@ -1,5 +1,5 @@
 // SUN live link. Sends small JSON messages between the Dais and every Planner through public relays that the
-// school network lets through (tested Dec 2026): EMQX MQTT, Nostr (nos.lol), a WebTorrent tracker, PubNub and ntfy.sh.
+// school network lets through (tested Dec 2026): EMQX and HiveMQ (MQTT), Nostr (nos.lol, damus), PubNub and ntfy.sh. (The WebTorrent tracker was dropped Dec 11.)
 // Every message goes out on every relay that is connected, and the receiver drops duplicates, so any one relay
 // getting through is enough. Adapters come from sun-network-test.html.
 //
@@ -137,40 +137,6 @@ function nostrAdapter(url) {
   } };
 }
 
-function trackerAdapter(url) {
-  // WebTorrent trackers pass "offers" between browsers in the same swarm; the message rides inside the offer.
-  // Each offer reaches one random browser in the swarm, so we send many to reach the whole class.
-  return { open(room, onMsg, onDown) {
-    return new Promise((resolve, reject) => {
-      const info = latin1(sha256(enc.encode(PREFIX + ":" + room)).slice(0, 20));
-      const peer = latin1(enc.encode("-SN0002-" + rid(12)));
-      let ws; try { ws = new WebSocket(url); } catch (e) { return reject(e); }
-      let ready = false, keep = null;
-      const ann = extra => { if (ws.readyState === 1) ws.send(JSON.stringify(Object.assign({ action: "announce", info_hash: info, peer_id: peer, numwant: 0, uploaded: 0, downloaded: 0, left: 1 }, extra))); };
-      const api = {
-        send(obj) {
-          if (ws.readyState !== 1) throw new Error("connection closed");
-          const sdp = "SUNSIM:" + JSON.stringify(obj);
-          // Keep each announce under about 16 KB (trackers hang up on big ones): fewer copies of a big message.
-          const offers = Array.from({ length: Math.max(3, Math.min(12, Math.floor(16000 / sdp.length))) }, () => ({ offer: { type: "offer", sdp }, offer_id: latin1(crypto.getRandomValues(new Uint8Array(20))) }));
-          ann({ numwant: offers.length, offers });
-        },
-        close() { clearInterval(keep); try { ann({ event: "stopped", offers: [] }); ws.close(); } catch (e) {} },
-        small: true, // a tracker drops the connection on big announces, so it carries only one-piece messages
-      };
-      ws.onopen = () => ann({ event: "started", offers: [] });
-      ws.onerror = () => { if (!ready) reject(new Error("could not open connection (blocked or unreachable)")); };
-      ws.onclose = e => { clearInterval(keep); if (!ready) reject(new Error("connection closed, code " + e.code)); else onDown("closed"); };
-      ws.onmessage = ev => {
-        let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
-        if (d["failure reason"]) { if (!ready) reject(new Error("tracker said: " + d["failure reason"])); return; }
-        if (d.offer && typeof d.offer.sdp === "string" && d.offer.sdp.startsWith("SUNSIM:")) { try { onMsg(JSON.parse(d.offer.sdp.slice(7))); } catch (e) {} return; }
-        if (!ready && (d.interval !== undefined || d.complete !== undefined)) { ready = true; keep = setInterval(() => { try { ann({ offers: [] }); } catch (e) {} }, 30000); resolve(api); }
-      };
-    });
-  } };
-}
-
 function ntfyAdapter() {
   // Live WebSocket first; if that's blocked, plain HTTP polling every 2.5 seconds.
   return { open(room, onMsg, onDown) {
@@ -229,7 +195,7 @@ function pubnubAdapter() {
   } };
 }
 
-// The five services that passed the two-laptop test. backup: only used to send when fewer than 2 others are up
+// The services that passed the two-laptop test, plus two spares. backup: only used to send when fewer than 2 others are up
 // (ntfy.sh limits how much one school network can post).
 const SERVICES = [
   { key: "mqtt", name: "EMQX (MQTT)", make: () => mqttAdapter("wss://broker.emqx.io:8084/mqtt") },
@@ -237,7 +203,6 @@ const SERVICES = [
   { key: "mqtt2", name: "HiveMQ (MQTT)", make: () => mqttAdapter("wss://broker.hivemq.com:8884/mqtt") }, // spares from the network test page,
   { key: "nostr2", name: "Nostr (damus)", make: () => nostrAdapter("wss://relay.damus.io") },              // in case one of the five is down
   { key: "pubnub", name: "PubNub", make: () => pubnubAdapter() },
-  { key: "tracker", name: "WebTorrent tracker", make: () => trackerAdapter("wss://tracker.webtorrent.dev") },
   { key: "ntfy", name: "ntfy.sh", backup: true, make: () => ntfyAdapter() },
 ];
 
@@ -312,7 +277,6 @@ function send(obj) {
   let paths = 0;
   for (const l of ups) {
     if (l.svc.backup && primaries >= 2) continue;
-    if (l.api.small && msgs.length > 1) continue;
     try { for (const x of msgs) { const p = l.api.send(x); if (p && p.catch) p.catch((e) => log(l.svc.name, "send failed", e.message)); } paths++; }
     catch (e) { down(l.svc, e.message, room); }
   }

@@ -417,7 +417,7 @@ const tradeBody = (d) => `to=${d.to};give=${fmt(d.give)};get=${fmt(d.get)}`;
 const tradeSummary = (d) => "Give " + nameOf(d.to) + " " + words(d.give) + " · get " + words(d.get);
 function build() {
   const c = st.country, b = board(), msgs = [], p = project();
-  if (ui.tab === "WLD" || ui.tab === "DEM") return { none: true };
+  if (ui.tab === "WLD") return { none: true };
   const g = gate(); if (g.length) return { msgs: g };
   const kind = ui.tab;
   const over = (o, pool, label) => overMsgs(msgs, o, pool, label);
@@ -521,7 +521,7 @@ function milLines(c) {
   return [el("div", { className: "hint", style: "margin-top:8px", textContent: held.length + " province(s) held" + (lost.length ? ", " + lost.length + " lost to others" : "") + " · " + (us.length ? on + " Military on the map: " + Object.entries(byType).map(([k, v]) => k + " " + v).join(", ") : "no battalions on the map") })];
 }
 // ---------- tabs ----------
-const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"], ["DEM", "Demographics"]];
+const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"]];
 function showTab(id) {
   ui.tab = id;
   for (const [t] of TABS) $("pane-" + t).hidden = t !== id;
@@ -529,7 +529,7 @@ function showTab(id) {
   renderPane(); refresh();
 }
 for (const [id, label] of TABS) $("tabs").append(el("button", { role: "tab", type: "button", textContent: label, onclick: () => showTab(id) }));
-function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDirective, OFR: renderOffering, WLD: renderWorld, DEM: () => renderDemogPane() })[ui.tab](); }
+function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDirective, OFR: renderOffering, WLD: renderWorld })[ui.tab](); }
 
 // ---------- country picker ----------
 let picking = false;
@@ -612,18 +612,19 @@ function fromMyDais(m) {
   return true;
 }
 function liveMsg(m) {
-  if ((m.t === "state" || m.t === "got" || m.t === "nope") && !fromMyDais(m)) return;
+  if ((m.t === "state" || m.t === "got" || m.t === "nope" || m.t === "say") && !fromMyDais(m)) return;
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
     if (m.dais && typeof m.dais === "object") st.daisInfo = { id: st.daisId, period: String(m.dais.period || "").slice(0, 8), room: st.room };
     if (m.map !== undefined) { st.map = m.map; }
-    if (m.say !== undefined) st.say = m.say;
+    if (m.say) gotSay(m.say);
     loadCode(m.code, { live: true });
     if (ui.tab === "WLD") renderWorld();
   } else if (m.t === "got" && Array.isArray(m.ids)) {
     let hit = false; for (const it of st.plan) if (m.ids.includes(it.id) && !it.got) { it.got = true; hit = true; }
     if (hit) { save(); renderPlan(); }
-  } else if (m.t === "nope" && Array.isArray(m.items)) gotNope(m.items);
+  } else if (m.t === "say" && m.say) gotSay(m.say);
+  else if (m.t === "nope" && Array.isArray(m.items)) gotNope(m.items);
   else if (m.t === "treq") gotReq(m);
   else if (m.t === "tans") gotAns(m);
   else if (m.t === "tcan") gotCancel(m);
@@ -779,11 +780,19 @@ function bugBox() {
   return (bugEl = el("details", { className: "bug", style: "margin-top:8px" }, el("summary", { className: "hint", textContent: "Something not working?" }), txt, send));
 }
 $("liveChip").onclick = () => { liveState.open = !liveState.open; renderLive(); if (liveState.open) $("liveCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
-function renderSay() {
-  const m = st.say; const box = $("say");
-  box.hidden = !m?.text || st.sayHidden === m.at;
-  if (!box.hidden) box.replaceChildren(el("div", {}, el("span", { textContent: "📣" }), el("span", { className: "grow", textContent: m.text }), el("button", { className: "btn small", type: "button", textContent: "OK", onclick: () => { st.sayHidden = m.at; save(); renderSay(); } })));
+// Announcements from the dais: each one pops up once on this laptop (remembered by its time stamp), however many
+// times it comes back with the turn's numbers.
+function gotSay(m) {
+  if (typeof m !== "object" || typeof m.text !== "string" || !m.text.trim() || !Number.isFinite(m.at)) return;
+  st.saySeen = Array.isArray(st.saySeen) ? st.saySeen : [];
+  if (st.saySeen.includes(m.at) || st.sayHidden === m.at) return;
+  st.saySeen = [...st.saySeen, m.at].slice(-30); save();
+  document.querySelector(".saypop")?.remove();
+  const box = el("div", { className: "saypop", role: "alert" }, el("span", { textContent: "📣" }), el("span", { className: "grow", textContent: m.text.slice(0, 400) }),
+    el("button", { className: "btn small", type: "button", textContent: "OK", onclick: () => box.remove() }));
+  document.body.append(box);
 }
+function renderSay() { $("say").hidden = true; }
 
 // ---------- planner file (JSON download / upload) ----------
 $("saveFile").onclick = () => {
