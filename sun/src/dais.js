@@ -24,8 +24,7 @@ let game, engine, view, server = null;
 const key = () => "sun-dais-" + period;
 // A new class game starts where the class is: turn 1 already played, now in Spending (upgrades and directives).
 // Setup → Turn and phase can move it anywhere.
-// A new game starts before turn 1, so turn 1's production round runs (a game already under way: Open game file,
-// or Setup → Start from a turn code). Dec 11: starting at turn 1 Spending skipped that income and left zeros.
+// A new game starts before turn 1, so turn 1's production round runs (a game already under way: Open game file). Dec 11: starting at turn 1 Spending skipped that income and left zeros.
 function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [], seq: 0 }; }
 function load() {
   game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
@@ -107,7 +106,8 @@ async function boot() {
     $("storeHint").textContent = "This class's game is saved online. Press Save game file at the end of every class anyway.";
     setSync("ok", "Saved online"); setInterval(poll, 3000);
   }
-  render(); showTab("inbox"); showPending(); if (liveOn()) liveStart();
+  render(); showTab("inbox"); showPending(); liveSync();
+  setInterval(() => { renderMode(); renderLive(); }, 5000); // the backup panel turns on 20 s after no relay answers
 }
 // Country picker: a grid of buttons instead of a native drop-down (those vanish in some viewers).
 function makePick(id) {
@@ -195,7 +195,7 @@ function turnCode() {
   for (const r of rows) if (r.slip?.turn === st.turn && ["error", "late", "fake", "bad"].includes(r.status) && r.slip?.id) rejected.push(r.slip.id);
   const mapJson = game.config.map ? JSON.stringify(game.config.map) : "";
   return SunCodes.stateCode(engine.stateCode(st), {
-    formLink: game.config.formLink || "", room: liveOn() ? game.config.room : "", pins: pinsOn(),
+    formLink: game.config.formLink || "", room: liveOn() ? game.config.room : "", dais: liveOn() ? game.config.daisId : "", pins: pinsOn(),
     map: mapJson && mapJson.length < 1500 ? game.config.map : null,
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
@@ -228,8 +228,8 @@ function render() {
   $("codeBtn").classList.toggle("stale", stale); $("codeBtn").textContent = stale ? "● Copy new turn code" : "Turn code copied ✓";
   const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
   $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { className: "grow", textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a trade with ${cname(o.c)} that doesn't match.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
-  renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderNotes(st); renderSetup(st);
-  if (liveOn()) liveBroadcast(false);
+  renderNow(st, stale); renderMode(); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderNotes(st); renderSetup(st);
+  liveSync(); if (liveOn()) liveBroadcast(false);
 }
 
 // What to do now, step by step, for the phase we're in.
@@ -240,10 +240,11 @@ function renderNow(st, stale) {
   const B = (text, fn, cls = "btn") => el("button", { type: "button", className: cls, textContent: text, onclick: fn });
   const step = (done, ...k) => el("li", { className: done ? "done" : "" }, ...k);
   let head, steps = [], acts = [];
-  const codeStep = step(!stale, "Copy the turn code and paste it in Teams.");
+  const lw = liveWorking();
+  const codeStep = lw ? step(true, "Connected Planners get the new numbers by themselves. Copy the turn code to Teams only for anyone who isn't connected.") : step(!stale, "Copy the turn code and paste it in Teams.");
   if (st.phase === "SETUP") {
     head = "Before turn 1";
-    steps = [step(!!game.config.formLink, "Setup → paste the class Form's pre-filled link (once)."), step(false, "Check the starting numbers and settings in Setup."), step(false, "Press Start turn 1.")];
+    steps = [step(lw, "Show the Dais code " + (liveOn() ? roomText() + " " : "") + "on the board: students type it into their Planner."), step(!!game.config.formLink, "Setup → paste the class Form's pre-filled link (the backup, once)."), step(false, "Check the starting numbers and settings in Setup."), step(false, "Press Start turn 1.")];
     acts = [B("Open Setup", () => showTab("setup")), B("Start turn 1 ▸", nextPhase, "btn primary")];
   } else if (st.phase === "NEWS") {
     head = "Turn " + st.turn + " · News and income";
@@ -362,7 +363,7 @@ function renderEmails() {
   const E = emails(), missing = sorted().filter((c) => !E[c]);
   $("emailList").replaceChildren(el("table", {}, ...sorted().map((c) => el("tr", {}, el("td", { className: "l", textContent: cname(c) }), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l", textContent: E[c] || "– not set (not checked)" })))));
   $("formEmailToo").checked = formEmailToo();
-  $("emailNote").textContent = Object.keys(E).length ? (missing.length ? missing.length + " countries have no email yet, so their rows aren't checked." : "Every country has an email. All Form rows are checked.") : "No emails saved yet. Form rows aren't checked.";
+  $("emailNote").textContent = Object.keys(E).length ? (missing.length ? missing.length + " countries have no email yet, so their rows aren't checked." : "Every country has an email. All Form rows are checked.") : "Optional. With none saved, Form rows are taken as they come.";
 }
 $("formEmailToo").onchange = () => { game.config.formEmailToo = $("formEmailToo").checked; save(); if (autoApply()) applyReady(); render(); };
 $("emailSave").onclick = () => {
@@ -697,14 +698,33 @@ function renderMapSide(st) {
 // ---------- live link ----------
 // Every Planner that has the class key gets the turn code the moment it changes, and sends its plan straight here.
 // The Form and Teams still work alongside it, and are the fallback whenever the live link is down.
-const live = { status: [], lastSent: "", timer: null, beat: null, helloAt: 0 };
-const liveOn = () => !!game.config.live;
+// Dec 11: the live link is the main path and is on unless the dais turned it off. Students type the Dais code (the
+// room key) into their Planner. Every message from the dais carries its id (game.config.daisId, new with each New code),
+// so a Planner that has found this dais ignores any other dais in the same room.
+const live = { status: [], lastSent: "", timer: null, beat: null, helloAt: 0, room: null, startedAt: 0, other: null };
+const liveOn = () => game.config.live !== false;
+const newDaisId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+const roomText = () => game.config.room || "";
+const daisInfo = () => ({ id: game.config.daisId, period, room: game.config.room });
 function liveStart() {
-  if (!game.config.room) { game.config.room = SunNet.newRoom(); save(); }
-  SunNet.start({ room: game.config.room, onMessage: liveMsg, onStatus: (s) => { live.status = s; renderLive(); if (s.some((x) => x.state === "up")) liveBroadcast(true); } });
+  let made = false;
+  if (!game.config.room) { game.config.room = SunNet.newRoom(); made = true; }
+  if (!game.config.daisId) { game.config.daisId = newDaisId(); made = true; }
+  if (made) save();
+  live.room = game.config.room; live.startedAt = Date.now(); live.other = null;
+  SunNet.start({ room: game.config.room, onMessage: liveMsg, onStatus: (s) => { live.status = s; renderLive(); renderMode(); if (s.some((x) => x.state === "up")) liveBroadcast(true); } });
   clearInterval(live.beat); live.beat = setInterval(() => liveBroadcast(true), 20000);
 }
-function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = []; renderLive(); }
+function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = []; live.room = null; renderLive(); renderMode(); }
+// Keeps the link on the game shown: started when it should be on, restarted when the game (and its code) changed.
+function liveSync() {
+  if (liveOn() && (live.room !== game.config.room || !game.config.daisId)) liveStart();
+  else if (!liveOn() && live.room) liveStop();
+}
+const liveUpN = () => live.status.filter((x) => x.state === "up").length;
+const liveWorking = () => liveOn() && liveUpN() > 0;
+// Backup mode: the link is off, or no relay has answered 20 s after starting.
+const backupMode = () => !liveOn() || (!liveUpN() && Date.now() - live.startedAt > 20000);
 // Flood guards for the live link: anyone with the class key can send, so the dais caps what it takes in.
 // A whole plan sent at once is well under these; the Planner's resends every 10 s are duplicates and cost nothing.
 const LIVE_MAX_BYTES = 8192, LIVE_MAX_CODES = 24, LIVE_WINDOW = 60000, LIVE_PER_SENDER = 30, LIVE_PER_COUNTRY = 20;
@@ -731,6 +751,11 @@ function renderDrops() {
 }
 function liveMsg(m) {
   if (!m || typeof m !== "object") return;
+  if (m.t === "state") { // another dais in this room (a Planner's own messages never say "state")
+    if (m.dais?.id !== game.config.daisId) { const was = live.other; live.other = { at: Date.now(), period: String(m.dais?.period || "").slice(0, 8) }; if (!was) renderMode(); }
+    return;
+  }
+  if (typeof m.to === "string" && m.to && m.to !== game.config.daisId) return; // meant for another dais
   const sender = String(m.dev || m.from || "?").slice(0, 40);
   const fromName = () => (typeof m.c === "string" && game.config.countries[m.c] ? cname(m.c) : "an unknown device");
   let size = LIVE_MAX_BYTES + 1; try { size = JSON.stringify(m).length; } catch {}
@@ -751,7 +776,7 @@ function liveMsg(m) {
       if (slip?.id) ids.push(slip.id); // dropped codes get no receipt, so the Planner sends them again later
     }
     if (keep.length) intake([[keep.join(" ")]], "live", { live: true, quiet: true, dev: devOf(m) });
-    if (ids.length) SunNet.send({ t: "got", ids });
+    if (ids.length) SunNet.send({ t: "got", ids, dais: daisInfo() });
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }
 function liveBroadcast(force) {
@@ -759,20 +784,50 @@ function liveBroadcast(force) {
   const code = turnCode();
   if (!force && code === live.lastSent && (game.config.map?.ver || 0) === live.mapVer) return;
   clearTimeout(live.timer);
-  live.timer = setTimeout(() => { live.lastSent = code; live.mapVer = game.config.map?.ver || 0; SunNet.send({ t: "state", code: turnCode(), map: game.config.map || null, say: game.say || null }); }, force ? 0 : 700);
+  live.timer = setTimeout(() => { live.lastSent = code; live.mapVer = game.config.map?.ver || 0; SunNet.send({ t: "state", code: turnCode(), map: game.config.map || null, say: game.say || null, dais: daisInfo() }); }, force ? 0 : 700);
 }
 function renderLive() {
   const s = live.status, up = s.filter((x) => x.state === "up").length;
   const chip = $("liveChip");
   chip.className = "livechip " + (!liveOn() ? "" : up >= 2 ? "on" : up ? "part" : "off");
-  chip.replaceChildren(el("i"), document.createTextNode(!liveOn() ? "Live link off" : up ? "Live · " + up + " of " + s.length : "Live · connecting…"));
+  chip.title = liveOn() ? "Students type this Dais code into their Planner" : "Live link off: backup mode (Teams and the Form)";
+  chip.replaceChildren(el("i"), ...(liveOn() ? [el("span", { textContent: "Dais code" }), el("b", { className: "daiscode", textContent: roomText() }), el("span", { textContent: up ? up + "/" + s.length + " live" : backupMode() ? "no relay" : "connecting…" })] : [document.createTextNode("Live off · backup mode")]));
   $("liveList").replaceChildren(...SunNet.SERVICES.map((svc) => { const x = s.find((y) => y.key === svc.key) || { state: "off" }; return el("div", { className: "row" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "connecting" ? "info" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "Connected" + (x.mode ? " (" + x.mode + ")" : "") : x.state === "connecting" ? "Connecting…" : x.state === "down" ? "Down, retrying" : "Off" }), el("span", { textContent: svc.name }), x.err && x.state !== "up" ? el("span", { className: "hint", textContent: x.err }) : null); }));
   $("liveToggle").textContent = liveOn() ? "Turn the live link off" : "Turn the live link on";
-  $("liveKey").textContent = game.config.room || "(made when you turn it on)";
+  $("liveKey").textContent = liveOn() ? roomText() : "off";
 }
-$("liveToggle").onclick = () => { game.config.live = !liveOn(); save(); if (liveOn()) liveStart(); else liveStop(); render(); };
+$("liveToggle").onclick = () => { game.config.live = !liveOn(); save(); liveSync(); render(); };
 $("liveChip").onclick = () => { showTab("setup"); $("liveBox").open = true; $("liveBox").scrollIntoView({ behavior: "smooth" }); };
-$("liveNewKey").onclick = () => { if (!confirm("Make a new class key? Planners will need the next turn code (pasted from Teams) to find the game again.")) return; game.config.room = SunNet.newRoom(); save(); if (liveOn()) liveStart(); render(); };
+$("liveNewKey").onclick = () => {
+  if (!confirm("Make a new Dais code? Every Planner then has to type the new code (or paste the next turn code from Teams) to connect again.")) return;
+  game.config.room = SunNet.newRoom(); game.config.daisId = newDaisId(); game.config.live = true; save(); liveSync(); render();
+  toast("New Dais code: " + roomText());
+};
+// The panel under "now": one line while the live link works; the backup steps (Teams + Form) when it can't.
+function renderMode() {
+  const box = $("modeBox"); if (!box || !game) return;
+  const B = (text, fn, cls = "light") => el("button", { type: "button", className: cls, textContent: text, onclick: fn });
+  const toForm = () => { showTab("setup"); $("formBox").open = true; $("formBox").scrollIntoView({ behavior: "smooth" }); $("formLinkIn").focus(); };
+  const other = live.other && Date.now() - live.other.at < 120000 ? el("div", { className: "msg warn" }, "Another dais" + (live.other.period ? " (" + live.other.period + ")" : "") + " is using this Dais code. Planners stay with the dais they found first. ", B("New code", () => $("liveNewKey").click())) : null;
+  if (liveWorking()) {
+    box.className = "mode ok";
+    box.replaceChildren(el("div", { className: "row" }, el("span", { className: "dot" }), el("span", { className: "grow" }, "Live link working · Dais code ", el("b", { className: "daiscode", textContent: roomText() }), " · Planners get each turn by themselves. The Form is the backup."), game.config.formLink ? null : B("Set the Form link", toForm)), other);
+    return;
+  }
+  if (!backupMode()) { box.className = "mode wait"; box.replaceChildren(el("div", { className: "row" }, el("span", { className: "dot" }), el("span", { className: "grow" }, "Connecting the live link… Dais code ", el("b", { className: "daiscode", textContent: roomText() }))), other); return; }
+  const formSet = !!game.config.formLink;
+  box.className = "mode backup";
+  box.replaceChildren(
+    el("div", { className: "row" }, el("b", { className: "grow", textContent: liveOn() ? "Backup mode: the live link can't reach any relay from this network." : "Backup mode: the live link is off." }),
+      liveOn() ? B("Try again", () => liveStart()) : B("Turn the live link on", () => $("liveToggle").click())),
+    el("ol", {},
+      el("li", {}, el("b", { textContent: "Every phase: " }), "press ", el("b", { textContent: "Copy turn code" }), " (top right) and paste it in the class Teams channel. Students copy it there and press ", el("b", { textContent: "Ctrl+V" }), " on their Planner."),
+      el("li", {}, el("b", { textContent: "The class Microsoft Form " }), formSet ? el("span", { className: "tag ok", textContent: "link set ✓" }) : el("span", { className: "tag warn", textContent: "not set yet" }), " Students' Send opens it filled in. ",
+        formSet ? null : el("span", {}, "Make one Form with one ", el("b", { textContent: "Long answer" }), " question, ", el("b", { textContent: "Planner code" }), " (Only people in my organization, Record name on). Then ", el("b", { textContent: "… → Get pre-filled URL" }), ", type ", el("b", { textContent: "CODE" }), " as the answer, copy the link and paste it in Setup. "),
+        B(formSet ? "Check the Form link" : "Set the Form link", toForm)),
+      el("li", {}, el("b", { textContent: "Near each cutoff: " }), "open the Form's responses in Excel, press ", el("b", { textContent: "Ctrl+A, Ctrl+C" }), ", come back here and press ", el("b", { textContent: "Ctrl+V" }), " (or drop the .xlsx on the Inbox). ", B("Go to Inbox", () => showTab("inbox")))),
+    other);
+}
 $("sayBtn").onclick = () => { const t = $("sayIn").value.trim(); game.say = t ? { text: t, at: Date.now() } : null; save(); liveBroadcast(true); toast(t ? (SunNet.upCount() ? "Message sent to every Planner." : "Saved. It goes out when the live link connects.") : "Message cleared."); };
 
 // ---------- delegation PINs ----------
@@ -972,9 +1027,9 @@ function renderSetup(st) {
   const sum = (id, text, cls) => { $(id).textContent = text; $(id).className = "sum " + (cls || ""); };
   sum("sumGame", period + " · turn " + (st.turn || "–") + ", " + (PHASE_LABEL[st.phase] || st.phase) + " · " + game.events.filter((x) => !x.voided).length + " actions");
   sum("sumForm", game.config.formLink ? "set ✓" : "not set", game.config.formLink ? "ok" : "warn");
-  sum("sumLive", liveOn() ? "on · key " + (game.config.room || "") : "off", liveOn() ? "ok" : "");
+  sum("sumLive", liveOn() ? (liveWorking() ? "working" : backupMode() ? "no relay · backup mode" : "connecting") + " · Dais code " + roomText() : "off · backup mode", liveOn() && liveWorking() ? "ok" : "warn");
   const nEmail = Object.keys(emails()).length;
-  sum("sumWho", nEmail + " email(s) · laptop lock " + (game.config.devLock === false ? "off" : "on") + (pinsOn() ? " · PINs on" : ""));
+  sum("sumWho", (nEmail ? nEmail + " email(s)" : "emails optional") + " · laptop lock " + (game.config.devLock === false ? "off" : "on") + (pinsOn() ? " · PINs on" : ""));
   if (!game.config.countries[$("adjC").value]) $("adjC").value = sorted()[0];
   if (!$("adjFields").children.length) for (const k of ALL) $("adjFields").append(el("label", {}, chip(k), " ", el("input", { type: "number", id: "adj" + k, value: 0 })));
   renderEmails();
@@ -1058,18 +1113,6 @@ function snapshot(why) {
   (game.history ||= []).push({ turn: st.turn, phase: st.phase, ghg: st.ghg, at: new Date().toISOString(), why, code: engine.stateCode(st) });
   save();
 }
-
-// ---------- start from a turn code ----------
-$("importBtn").onclick = () => {
-  let b; try { b = SunCodes.parseState($("importIn").value); } catch (e) { $("importNote").textContent = e.message; return; }
-  if (b.period && b.period !== period && !confirm("That code is for " + b.period + " but this dais is on " + period + ". Load it anyway?")) return;
-  const countries = {}; let missing = 0;
-  for (const [c, x] of Object.entries(b.countries)) { if (!game.config.countries[c]) { missing++; continue; } countries[c] = { hold: x.hold, lvl: x.lvl, crisisUntil: x.crisis || 0 }; }
-  if (!confirm("Set " + Object.keys(countries).length + " countries to the numbers in this code (turn " + b.turn + ", " + (PHASE_LABEL[b.phase] || b.phase) + ", greenhouse gas " + b.ghg + ")?")) return;
-  try { commit({ type: "importState", turn: b.turn, phase: b.phase, ghg: b.ghg, countries, label: "a pasted turn code" }); } catch (e) { $("importNote").textContent = e.message; return; }
-  snapshot("loaded a turn code");
-  $("importIn").value = ""; $("importNote").textContent = "Loaded." + (missing ? " " + missing + " country(s) in the code aren't in this class and were skipped." : "");
-};
 
 // ---------- notes (Dec 11): the dais's own notes and AI notes, saved in the game file ----------
 var noteFilter = "all"; // var: render() can run before this line

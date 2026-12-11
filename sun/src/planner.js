@@ -1,5 +1,6 @@
-// SUN Delegation Planner. Each student's own page. It never needs a network: numbers come in as a turn code
-// pasted from Teams, and the student's plan goes out as codes in the class Microsoft Form (pre-filled, one click).
+// SUN Delegation Planner. Each student's own page. Main path (Dec 11): the student types the Dais code, and the
+// live link brings every turn and takes the plan straight to the dais. Backup, with no network needed: the turn code
+// (JSON) pasted from Teams, and the plan sent as codes in the class Microsoft Form (pre-filled, one click).
 const { LABEL, ENGINES, TRADABLE, ALL, median, maintDraw, DEFAULT_SETTINGS: SET } = SunEngine;
 const C = SunCodes;
 const $ = (id) => document.getElementById(id);
@@ -112,7 +113,9 @@ function loadCode(text, opts = {}) {
   if (changed || !opts.live) st.mine = null; // the dais's numbers replace "my own records" changes
   if (b.map) st.map = b.map;
   st.board = b; st.loadedAt = new Date().toISOString(); save();
-  if (b.room && b.room !== st.room) { st.room = b.room; save(); liveStart(); }
+  // A pasted code says which dais (and room) it came from: lock on to that one. A live one came from the dais we're on.
+  if (!opts.live && b.dais && b.dais !== st.daisId) { st.daisId = b.dais; st.daisInfo = { id: b.dais, period: b.period, room: b.room || st.room }; liveState.other = null; save(); }
+  if (b.room && b.room !== st.room) { st.room = b.room; if (!b.dais) st.daisId = null; save(); liveStart(); }
   $("codeIn").value = ""; $("codeErr").replaceChildren(); $("pasteArea").hidden = true;
   renderAll();
   const mine = b.countries[st.country];
@@ -127,7 +130,7 @@ document.addEventListener("paste", (e) => {
   e.preventDefault(); loadCode(text);
 });
 $("codeIn").addEventListener("input", () => { if (C.hasState($("codeIn").value)) loadCode($("codeIn").value); });
-$("pasteBtn").onclick = async () => {
+const pasteFromTeams = async () => {
   try { const t = await navigator.clipboard.readText(); if (t && C.hasState(t)) { loadCode(t); return; } } catch {}
   $("pasteArea").hidden = false; $("codeIn").focus();
 };
@@ -144,18 +147,24 @@ function renderTop() {
   const box = $("nowBox"), txt = $("nowText");
   const plan = thisTurn(), unsent = plan.filter((it) => status(it) === "new").length;
   let head, body, cls = "";
-  if (!st.country) { head = "Pick your country to start."; body = "Then load the turn code the dais posts in Teams."; cls = "need"; }
-  else if (!b) { head = "Load the turn code from Teams."; body = "Copy the dais's code in Teams, come back here and press Ctrl+V anywhere. Until then you see your starting numbers."; cls = "need"; }
+  const teams = "If your teacher says the live link isn't working, copy the code they post in Teams and press Ctrl+V anywhere here.";
+  if (!st.room && !b) { head = "Type the Dais code to connect."; body = "It's on the board. " + teams; cls = "need"; }
+  else if (!st.country) { head = "Pick your country to start."; body = "Press Pick, then click your own country."; cls = "need"; }
+  else if (!b) { head = liveUp() ? "Connected. Waiting for the dais…" : "Connecting to dais " + roomFmt(st.room) + "…"; body = "Your numbers arrive by themselves. Until then you see your starting numbers. " + teams; cls = "need"; }
   else if (ph === "OVER") { head = "The game is over."; body = "Thanks for playing. Your final numbers are below."; cls = "over"; }
-  else if (ph === "SETUP") { head = "The game hasn't started yet."; body = "Look around. When the dais starts turn 1, load the new turn code."; }
+  else if (ph === "SETUP") { head = "The game hasn't started yet."; body = "Look around. Your numbers update by themselves when the dais starts turn 1."; }
   else if (ph === "NEWS") { head = "News and income."; body = "Listen to the news. Your income is in. You can already plan trades and spending; send them when Trading opens."; }
   else if (ph === "TRADE") { head = "Trading is open."; body = "Agree trades, add each one to your plan, and press Send to the dais before the cutoff. You can add upgrades and a directive now too: the dais applies them in Spending, after maintenance."; }
   else { head = "Spending."; body = "Maintenance has been taken. Add upgrades, a directive or an offering, then press Send to the dais."; }
   if (b && unsent && ph !== "OVER") { body += " You have " + unsent + " action(s) not sent yet."; cls = "need"; }
   box.className = "nowbox " + cls;
   txt.replaceChildren(el("b", { className: "big", textContent: head }), el("span", { textContent: body }));
-  $("codeInfo").replaceChildren(...(b ? [el("div", { textContent: "Turn code loaded " + new Date(st.loadedAt || Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }), el("div", { textContent: "New code? Press Ctrl+V anywhere." })] : [el("div", { textContent: "No turn code yet" })]));
-  $("pasteBtn").textContent = b ? "Paste new code" : "Paste turn code";
+  const at = new Date(st.loadedAt || Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("codeInfo").replaceChildren(...(b ? [el("div", { textContent: "Numbers from the dais, " + at }), el("div", { textContent: liveUp() ? "Live: new numbers come by themselves." : "Code from Teams? Press Ctrl+V anywhere." })] : [el("div", { textContent: st.room ? "Dais code " + roomFmt(st.room) : "Not connected yet" })]));
+  const needRoom = !st.room && !b;
+  $("pasteBtn").textContent = needRoom ? "Enter Dais code" : "Paste from Teams";
+  $("pasteBtn").className = needRoom || (!b && !liveUp()) ? "btn primary" : "btn";
+  $("pasteBtn").onclick = needRoom ? openPick : pasteFromTeams;
 }
 
 function renderMe() {
@@ -517,13 +526,31 @@ function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDire
 
 // ---------- country picker ----------
 let picking = false;
-function openPick() { picking = true; renderPick(); $("pickBox").hidden = false; }
+function openPick() { picking = true; $("roomIn").value = roomFmt(st.room); renderPick(); $("pickBox").hidden = false; if (!st.room) $("roomIn").focus(); }
+// The Dais code: letters and digits (the dash is only for reading). Connecting to a new code forgets the old dais.
+const roomNorm = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const roomFmt = (r) => { r = roomNorm(r); return r.length === 8 ? r.slice(0, 4) + "-" + r.slice(4) : r; };
+function setRoom(v) {
+  const r = roomNorm(v);
+  if (r && (r.length < 4 || r.length > 32)) { $("roomNote").textContent = "That doesn't look like a Dais code. It looks like abcd-efgh."; return false; }
+  if (r !== (st.room || "")) { st.room = r || null; st.daisId = null; st.daisInfo = null; liveState.other = null; save(); if (st.room) liveStart(); else { SunNet.stop(); liveState.status = []; } }
+  else if (r && !SunNet.room) liveStart();
+  renderPick(); renderAll();
+  return true;
+}
 function renderPick() {
+  const box = $("roomIn").closest(".roomask"), up = liveUp();
+  box.classList.toggle("ok", !!(st.room && up));
+  if (st.room && roomNorm($("roomIn").value) === st.room) $("roomNote").textContent = st.daisId && up ? "Connected to dais " + roomFmt(st.room) + (st.daisInfo?.period ? " · " + st.daisInfo.period : "") + " ✓" : up ? "Connected. Waiting for the dais…" : "Connecting to " + roomFmt(st.room) + "…";
+  else if (!$("roomIn").value) $("roomNote").textContent = "It's on the board. No live link at school? Leave it empty and paste the code from Teams.";
   $("period").replaceChildren(...Object.keys(DEFAULTS).map((p) => { const b = el("button", { type: "button", textContent: p === "P2" ? "Period 2" : p === "P3" ? "Period 3" : p }); b.setAttribute("aria-pressed", st.period === p); b.onclick = () => { if (p === st.period) return; st.period = p; if (!cfg().countries[st.country]) st.country = ""; save(); renderPick(); renderAll(); }; return b; }));
-  countryGrid($("countryPick"), (c) => c === st.country, (c) => { if (c !== st.country) { st.country = c; ui.to = ""; ui.dirWith.clear(); save(); } $("pickBox").hidden = true; picking = false; renderAll(); });
+  countryGrid($("countryPick"), (c) => c === st.country, (c) => { if (!setRoom($("roomIn").value)) return; if (c !== st.country) { st.country = c; ui.to = ""; ui.dirWith.clear(); save(); } $("pickBox").hidden = true; picking = false; renderAll(); });
   $("pickCancel").hidden = !st.country;
 }
 $("pickCancel").onclick = () => { $("pickBox").hidden = true; picking = false; };
+$("roomGo").onclick = () => { if (setRoom($("roomIn").value) && st.country && st.room) { $("pickBox").hidden = true; picking = false; toast("Connecting to dais " + roomFmt(st.room) + "…"); } };
+$("roomIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("roomGo").click(); });
+$("roomIn").addEventListener("input", () => { if (roomNorm($("roomIn").value) !== st.room) $("roomNote").textContent = "Press Connect (or click your country)."; });
 
 // ---------- bits ----------
 let toastT;
@@ -554,20 +581,34 @@ $("editMine").onchange = () => {
 };
 
 // ---------- live link ----------
-// When the dais turns its live link on, its turn code carries the class key. The Planner then joins by itself:
-// new numbers arrive the moment the dais changes them, and Send goes straight to the dais.
-const liveState = { status: [], helloT: null, retryT: null };
+// The student types the Dais code (or a pasted turn code carries it). New numbers arrive the moment the dais changes
+// them, and Send goes straight to the dais. The first dais heard in the room is the one (st.daisId); state from any
+// other dais id is ignored until the student types a code again or pastes a turn code from Teams.
+var liveState = { status: [], helloT: null, retryT: null, other: null }; // var: renderTop can run before this line
 function liveStart() {
   if (!st.room) return;
-  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
+  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); renderTop(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
   clearInterval(liveState.helloT); liveState.helloT = setInterval(() => { if (!board() || Date.now() - (liveState.lastState || 0) > 60000) hello(); }, 30000);
   clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
   clearInterval(liveState.reqT); liveState.reqT = setInterval(resendReqs, 20000);
 }
-function hello() { netSend({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
+function hello() { netSend({ t: "hello", c: st.country, p: st.period, to: st.daisId || undefined }); resendReqs(); }
+// Is this message from our dais? Locks on to the first one that speaks.
+function fromMyDais(m) {
+  const id = m.dais && typeof m.dais.id === "string" ? m.dais.id.slice(0, 24) : null;
+  if (st.daisId) {
+    if (id === st.daisId) { liveState.other = null; return true; }
+    if (m.t === "state") { const was = liveState.other; liveState.other = { at: Date.now(), period: String(m.dais?.period || "").slice(0, 8) }; if (!was) renderLive(); }
+    return false;
+  }
+  if (id && m.t === "state") { st.daisId = id; save(); } // a dais from before Dec 11 sends no id: take it as it is
+  return true;
+}
 function liveMsg(m) {
+  if ((m.t === "state" || m.t === "got") && !fromMyDais(m)) return;
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
+    if (m.dais && typeof m.dais === "object") st.daisInfo = { id: st.daisId, period: String(m.dais.period || "").slice(0, 8), room: st.room };
     if (m.map !== undefined) { st.map = m.map; }
     if (m.say !== undefined) st.say = m.say;
     loadCode(m.code, { live: true });
@@ -580,7 +621,7 @@ function liveMsg(m) {
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
-  return netSend({ t: "act", c: st.country, codes }) > 0;
+  return netSend({ t: "act", c: st.country, codes, to: st.daisId || undefined }) > 0;
 }
 const liveUp = () => !!(st.room && SunNet.upCount());
 function markSentLive(list) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } }
@@ -668,15 +709,19 @@ function retryLive() {
 }
 function renderLive() {
   const s = liveState.status, up = s.filter((x) => x.state === "up").length, chip = $("liveChip");
-  chip.className = "livechip " + (!st.room ? "" : up >= 2 ? "on" : up ? "part" : "off");
-  chip.replaceChildren(el("i"), document.createTextNode(!st.room ? "Form mode" : up ? "Live · " + up + " of " + s.length : "Live · connecting…"));
-  chip.title = !st.room ? "No live link. Your plan goes through the class Form." : s.map((x) => x.name + ": " + x.state).join("\n");
+  const locked = !!(st.room && up && st.daisId), dname = () => "dais " + roomFmt(st.room) + (st.daisInfo?.period ? " · " + st.daisInfo.period : "");
+  chip.className = "livechip " + (!st.room ? "" : locked ? "on" : up ? "part" : "off");
+  chip.replaceChildren(el("i"), ...(!st.room ? [document.createTextNode("Enter Dais code")] : locked ? [document.createTextNode("Connected to "), el("b", { textContent: dname() })] : [document.createTextNode(up ? "Waiting for dais " : "Connecting to "), el("b", { textContent: roomFmt(st.room) }), document.createTextNode(up ? "" : "…")]));
+  chip.title = !st.room ? "Not connected. Type the Dais code, or paste the turn code from Teams." : s.map((x) => x.name + ": " + x.state).join("\n");
+  if (!$("pickBox").hidden) renderPick();
   const card = $("liveCard"); card.hidden = !liveState.open;
   if (!liveState.open) return;
-  const key = el("input", { value: st.room || "", placeholder: "class key, e.g. ab12-cd34", style: "width:150px" });
+  const key = el("input", { value: roomFmt(st.room), placeholder: "abcd-efgh", className: "roomin", style: "font-size:16px;width:9em" });
+  const other = liveState.other && Date.now() - liveState.other.at < 120000;
   $("liveBody").replaceChildren(
-    el("p", { className: "hint", textContent: st.room ? (up ? "Connected through " + s.filter((x) => x.state === "up").map((x) => x.name).join(", ") + ". New numbers arrive by themselves." : "Trying to connect… If it doesn't, everything still works through the Form and Teams.") : "The live link is off. It turns on by itself when the dais's turn code has a class key, or type the key here." }),
-    el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Join", onclick: () => { const v = key.value.trim().toLowerCase().replace(/[^a-z0-9]/g, ""); st.room = v || null; save(); if (st.room) liveStart(); else SunNet.stop(); renderLive(); } })),
+    el("p", { className: locked ? "msg ok" : "hint", textContent: !st.room ? "Not connected. Type the Dais code from the board. (Or paste the turn code from Teams: it connects by itself.)" : locked ? "Connected to " + dname() + ". New numbers arrive by themselves, and Send goes straight to the dais." : up ? "Connected. Waiting to hear from dais " + roomFmt(st.room) + "…" : "Trying to connect… If it doesn't, everything still works through Teams and the Form." }),
+    other ? el("p", { className: "msg warn", textContent: "Another dais" + (liveState.other.period ? " (" + liveState.other.period + ")" : "") + " is using this code. This Planner stays with the one it found first. If your teacher made a new code, type it again." }) : null,
+    el("div", { className: "row" }, key, el("button", { className: "btn small", type: "button", textContent: "Connect", onclick: () => { setRoom(key.value); } })),
     ...s.map((x) => el("div", { className: "hint" }, el("span", { className: "tag " + (x.state === "up" ? "ok" : x.state === "down" ? "bad" : "info"), textContent: x.state === "up" ? "on" : x.state }), " " + x.name)),
     el("p", { className: "hint", id: "myDevice" }, "This laptop is ", el("b", { className: "num", textContent: "device " + DEV }), " on the dais."));
 }
@@ -705,11 +750,12 @@ $("loadFile").onchange = async (e) => {
 // guide
 (function () {
   const g = $("guide"), KEYG = "sun-planner-guide-seen-v3";
-  const open = () => { g.hidden = false; $("guideClose").focus(); }, close = () => { g.hidden = true; store.setItem(KEYG, "1"); if (!st.country) openPick(); };
+  const open = () => { g.hidden = false; $("guideClose").focus(); }, close = () => { g.hidden = true; store.setItem(KEYG, "1"); if (!st.country || (!st.room && !board())) openPick(); };
   $("guideBtn").onclick = open; $("guideClose").onclick = close;
   g.addEventListener("click", (e) => { if (e.target === g) close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!g.hidden) close(); else if (!$("pickBox").hidden && st.country) $("pickBox").hidden = true; } });
   showTab("TRD"); renderAll(); if (st.room) liveStart();
-  if (!store.getItem(KEYG)) open(); else if (!st.country) openPick();
-  noSaveBanner("This page can't save in this browser window, so reloading it forgets your plan. That's OK: the dais has the real numbers. Load the turn code again after a reload.");
+  // First thing: the Dais code and the country (Dec 11). The guide is under ? Help.
+  if (!st.country || (!st.room && !board())) openPick();
+  noSaveBanner("This page can't save in this browser window, so reloading it forgets your plan. That's OK: the dais has the real numbers. Type the Dais code again after a reload.");
 })();

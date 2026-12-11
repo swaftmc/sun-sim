@@ -18,7 +18,7 @@ With the live link on, steps 1 and 3 happen by themselves: the turn code reaches
 
 ## Live link
 
-`src/net.js` sends messages through five public relays at once (EMQX MQTT, Nostr nos.lol, PubNub demo keys, the webtorrent.dev tracker, ntfy.sh as backup), and drops duplicates. Any one relay getting through is enough. The class key travels inside the turn code. Optional delegation PINs stop students sending codes for another country.
+`src/net.js` sends messages through five public relays at once (EMQX MQTT, Nostr nos.lol, PubNub demo keys, the webtorrent.dev tracker, ntfy.sh as backup), and drops duplicates. Any one relay getting through is enough. The live link is on by default: students type the Dais code (the room key) into their Planner, and each Planner stays with the dais it found (every dais message carries its id). The turn code (compact JSON with a check value, posted in Teams) and the Microsoft Form are the backup; the dais shows what to do when no relay gets through. Optional delegation PINs stop students sending codes for another country.
 
 ## Setup, once
 
