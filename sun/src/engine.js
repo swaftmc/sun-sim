@@ -101,7 +101,7 @@
     const cname = (c) => config.countries[c]?.name || c;
 
     function initial() {
-      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0 };
       for (const c of codes) {
         const cc = config.countries[c];
         const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
@@ -112,6 +112,38 @@
     }
 
     const need = (cond, msg) => { if (!cond) throw Error(msg); };
+    // Map military (Dec 11): a country's Military tokens can stand on the map as infantry battalions in provinces
+    // ("USA-3"). A province belongs to the country in its id unless it was conquered (st.provOwner).
+    // Battalions never add Military: their total is capped at what the country holds (plus Military
+    // committed to an open directive), and losses come off the battalions after every event.
+    const provHome = (p) => String(p).split("-")[0];
+    const ownerOf = (st, p) => st.provOwner[p] || provHome(p);
+    const unitsOf = (st, c) => st.units.filter((u) => u.c === c);
+    const unitSum = (st, c) => unitsOf(st, c).reduce((t, u) => t + u.n, 0);
+    function milCap(st, c) {
+      let cap = st.countries[c].hold.D;
+      for (const d of Object.values(st.directives)) if (!d.ruling && d.commit && d.commit[c]) cap += d.commit[c].D || 0;
+      return cap;
+    }
+    function relocate(st, u, prov, n) { // move n of battalion u; keeps its id when the whole battalion moves and none is there
+      const same = st.units.find((v) => v !== u && v.c === u.c && v.prov === prov && v.type === u.type);
+      if (!same && n === u.n) { u.prov = prov; return u; }
+      u.n -= n; return placeUnit(st, u.c, prov, n, u.type);
+    }
+    function placeUnit(st, c, prov, n, type) {
+      const same = st.units.find((u) => u.c === c && u.prov === prov && u.type === (type || "inf"));
+      if (same) { same.n += n; return same; }
+      const u = { id: "u" + (++st.unitSeq), c, prov, n, type: type || "inf" }; st.units.push(u); return u;
+    }
+    function cutUnits(list, n) { // take n strength off these battalions, largest first
+      let left = n;
+      while (left > 0) { const u = list.filter((v) => v.n > 0).sort((a, b) => b.n - a.n)[0]; if (!u) break; const k = Math.min(u.n, Math.max(1, Math.ceil(left / 2))); u.n -= k; left -= k; }
+      return n - left;
+    }
+    function trimUnits(st) {
+      for (const c of codes) { const over = unitSum(st, c) - milCap(st, c); if (over > 0) cutUnits(unitsOf(st, c), over); }
+      st.units = st.units.filter((u) => u.n > 0);
+    }
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
     function spend(st, c, amounts, why) {
       const h = country(st, c).hold;
@@ -372,12 +404,46 @@
           else A.hold.D -= ev.attackerLoss;
           D.hold.D -= ev.defenderLoss;
           for (const o of helpers) country(st, o.c).hold.D -= (o.loss || 0);
+          if (ev.toProv || (ev.units && ev.units.length)) { // map side of the attack
+            if (ev.toProv) need(ownerOf(st, ev.toProv) === ev.defender, cname(ev.defender) + " doesn't hold " + ev.toProv + ".");
+            const att = st.units.filter((u) => (ev.units || []).includes(u.id) && u.c === ev.attacker);
+            cutUnits(att, ev.attackerLoss);
+            const there = st.units.filter((u) => u.c === ev.defender && u.prov === ev.toProv);
+            const cut = cutUnits(there, ev.defenderLoss); cutUnits(unitsOf(st, ev.defender).filter((u) => u.prov !== ev.toProv), ev.defenderLoss - cut);
+            if (ev.attackerWins && ev.toProv) {
+              for (const u of st.units) if (u.prov === ev.toProv && u.c !== ev.attacker) u.n = 0; // defenders still there retreat off the map
+              if (ev.attacker === provHome(ev.toProv)) delete st.provOwner[ev.toProv]; else st.provOwner[ev.toProv] = ev.attacker;
+              for (const u of att) if (u.n > 0) relocate(st, u, ev.toProv, u.n);
+              st.notes.push(cname(ev.attacker) + " took " + ev.toProv + " from " + cname(ev.defender) + ".");
+            }
+            st.units = st.units.filter((u) => u.n > 0);
+          }
           const left = (ev.committed || 0) - ev.attackerLoss;
           if (ev.attackerWins && ev.homeland) {
             enterCrisis(st, ev.defender, "lost an attack on its homeland to " + cname(ev.attacker) + (left > 0 ? ", which occupies it" : ""), left > 0 ? "occupation" : "homeland");
             if (left > 0) { D.occupiedBy = ev.attacker; D.occupiers = left; st.notes.push(cname(ev.attacker) + " occupies " + cname(ev.defender) + " with " + left + " Military left after the attack."); } // Tillotson, Dec 9
           }
           break;
+        }
+
+        case "deploy": { // dais: put Military on the map as a battalion
+          need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of Military.");
+          need(ownerOf(st, ev.prov) === ev.c, cname(ev.c) + " doesn't hold " + ev.prov + ".");
+          need(unitSum(st, ev.c) + ev.n <= milCap(st, ev.c), cname(ev.c) + " has only " + (milCap(st, ev.c) - unitSum(st, ev.c)) + " Military not on the map yet.");
+          placeUnit(st, ev.c, ev.prov, ev.n, ev.unitType); break;
+        }
+        case "move": { // dais: move a battalion (or part of it) to another province the country holds
+          const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone.");
+          need(ownerOf(st, ev.to) === u.c, cname(u.c) + " doesn't hold " + ev.to + ". To take it, record an attack.");
+          const n = ev.n == null ? u.n : ev.n; need(Number.isSafeInteger(n) && n > 0 && n <= u.n, "That battalion has " + u.n + ".");
+          relocate(st, u, ev.to, n); st.units = st.units.filter((v) => v.n > 0); break;
+        }
+        case "disband": { const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone."); const n = ev.n == null ? u.n : Math.min(u.n, ev.n); u.n -= n; st.units = st.units.filter((v) => v.n > 0); break; } // the Military stays in holdings
+        case "setOwner": { // dais ruling on who holds a province
+          need(ev.prov, "Pick a province."); country(st, ev.c);
+          if (ev.c === provHome(ev.prov)) delete st.provOwner[ev.prov]; else st.provOwner[ev.prov] = ev.c;
+          for (const u of st.units) if (u.prov === ev.prov && u.c !== ev.c) u.n = 0; // other troops there leave the map
+          st.units = st.units.filter((v) => v.n > 0); st.notes.push(ev.prov + " is now held by " + cname(ev.c) + "."); break;
         }
 
         case "resolution": { // Notes 98–104
@@ -428,6 +494,7 @@
         case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }
         default: throw Error("Unknown event " + ev.type);
       }
+      trimUnits(st);
       return st;
     }
 
@@ -453,7 +520,8 @@
       return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
     }
 
-    return { settings: S, codes, stateCode, cname, initial, apply, replay, check };
+    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => [u.c, u.prov, u.n, u.type === "inf" ? 0 : u.type]) }); // compact map military for the turn code
+    return { settings: S, codes, stateCode, milOf, ownerOf, cname, initial, apply, replay, check };
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
