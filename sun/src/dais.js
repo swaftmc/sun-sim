@@ -12,7 +12,6 @@ const SETTING_INFO = {
   crisisCycles: ["Turns a crisis lasts after the turn it starts (then the country pulls out on its own)", "Tillotson, Dec 10"],
   crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
   landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
-  demography: ["Demography: populations change each turn; population policies (Demographics tab)", "Dec 11 rule addition"],
   upkeepPop: ["Population counted for maintenance", "All: Notes 70–71. Square root or per 100 million: Dec 11 balance option"],
   autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
   startTroops: ["Start with infantry from population", "Dec 11 (parent). Older games: Map → Troops → Place starting troops"],
@@ -150,7 +149,7 @@ function describe(ev) {
 }
 const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
 // ---------- tabs ----------
-const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["demog", "Demographics"], ["setup", "Setup"]];
+const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
 let tab = "inbox";
 function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "board") renderMap(view.state); }
 for (const [id, label] of TABS) $("tabs").append(el("button", { type: "button", role: "tab", textContent: label, onclick: () => showTab(id) }));
@@ -206,7 +205,7 @@ function turnCode() {
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
     mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
-    demog: engine.demogOf(st), upk: engine.settings.upkeepPop,
+    upk: engine.settings.upkeepPop,
   });
 }
 async function copyTurnCode() {
@@ -236,7 +235,6 @@ function render() {
   const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
   $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { className: "grow", textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a trade with ${cname(o.c)} that doesn't match.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
   renderNow(st, stale); renderMode(); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderNotes(st); renderSetup(st);
-  if (typeof renderDemog === "function") renderDemog(st);
   liveSync(); if (liveOn()) liveBroadcast(false);
 }
 
@@ -261,12 +259,12 @@ function renderNow(st, stale) {
   } else if (st.phase === "TRADE") {
     head = "Turn " + st.turn + " · Trading";
     steps = [step(false, "Students agree trades and press Send on their Planner (" + sentN + " of " + total + " have sent)."),
-      step(false, "Near the cutoff: copy all Form responses in Excel and press Ctrl+V here." + (ready ? " " + ready + " ready to apply." : "")),
+      step(false, (backupMode() ? "Near the cutoff: copy all Form responses in Excel and press Ctrl+V here." : "Near the cutoff: check the Inbox. Delegates' trades come in live.") + (ready ? " " + ready + " ready to apply." : "")),
       step(false, "Press Close trading: maintenance is drawn and Spending opens." + (waiting ? " " + waiting + " spending code(s) are waiting for it." : ""))];
     acts = [ready ? B("Apply " + ready + " ready", () => { applyReady(); }, "btn go") : B("Paste responses", tryClipboard, "btn"), B("Close trading ▸", nextPhase, "btn primary")];
   } else if (st.phase === "SPEND" || st.phase === "MAINT") {
     head = "Turn " + st.turn + " · Spending";
-    steps = [codeStep, step(false, "Paste the Form responses again for late upgrades, directives and offerings." + (ready ? " " + ready + " ready." : "")),
+    steps = [codeStep, step(false, (backupMode() ? "Paste the Form responses again for late upgrades, directives and offerings." : "Check the Inbox for upgrades, directives and offerings from delegates.") + (ready ? " " + ready + " ready." : "")),
       step(!openDir, "Rule on directives" + (openDir ? " (" + openDir + " open)" : "") + " and record any votes."), step(false, st.turn >= engine.settings.turns ? "Press End game." : "Press Start turn " + (st.turn + 1) + ".")];
     acts = [stale ? B("Copy turn code", copyTurnCode, "btn go") : null, ready ? B("Apply " + ready + " ready", () => { applyReady(); }, "btn go") : null, openDir ? B("Directives (" + openDir + ")", () => showTab("dir")) : null, B((st.turn >= engine.settings.turns ? "End game" : "Start turn " + (st.turn + 1)) + " ▸", nextPhase, "btn primary")].filter(Boolean);
   } else { head = "Game over"; steps = [step(false, "Save the game file in Setup.")]; acts = [B("Copy final turn code", copyTurnCode)]; }
@@ -548,7 +546,7 @@ function renderInbox(st) {
       el("td", {}, r.c ? SunCodes.flagEl(r.c) : "", " ", el("b", { textContent: r.c ? cname(r.c) : "?" }), r.live ? el("span", { className: "hint", textContent: " · device " + (r.dev || "?") }) : null, r.c && r.live && (devs.get(r.c)?.size || 0) > 1 ? el("span", { className: "tag warn", style: "margin-left:6px", textContent: devs.get(r.c).size + " devices" }) : null, el("div", { className: "hint", textContent: r.live ? "live" : r.who || (r.emails || [])[0] || "" })),
       el("td", {}, r.ev ? describe(r.ev) : el("code", { textContent: r.code.slice(0, 60) }), r.slip?.kind === "DIR" && r.slip.say ? el("div", { className: "hint", textContent: "“" + r.slip.say + "”" }) : null, r.error ? el("div", { style: (r.status === "waiting" ? "color:var(--muted)" : "color:var(--bad)") + ";font-size:13px", textContent: r.error }) : null),
       el("td", { className: "r" }, ...actions));
-  }) : [el("tr", {}, el("td", { className: "hint", textContent: "Nothing here yet. Paste the Form responses (Ctrl+V) when students have sent their plans." }))]));
+  }) : [el("tr", {}, el("td", { className: "hint", textContent: backupMode() ? "Nothing here yet. The live link is down, so paste the Form responses (Ctrl+V) when students have sent their plans (Backup, on the right)." : "Nothing here yet. Delegates' actions appear here as soon as they press Send in their Planner." }))]));
   const sent = sentBy(st);
   $("sentGrid").replaceChildren(...sorted().map((c) => el("div", { className: sent.has(c) ? "yes" : "" }, SunCodes.flagEl(c), el("span", { textContent: cname(c) }), el("small", { textContent: sent.has(c) ? "✓ " + sent.get(c) : (game.config.countries[c].player || "") }))));
 }
@@ -891,6 +889,8 @@ $("liveNewKey").onclick = () => {
 };
 // The panel under "now": one line while the live link works; the backup steps (Teams + Form) when it can't.
 function renderMode() {
+  const bk = $("backupIn"); // the backup panel opens by itself once, when the live link is down
+  if (bk && backupMode() && !bk.dataset.auto) { bk.open = true; bk.dataset.auto = "1"; } else if (bk && liveWorking()) bk.dataset.auto = "";
   const box = $("modeBox"); if (!box || !game) return;
   const B = (text, fn, cls = "light") => el("button", { type: "button", className: cls, textContent: text, onclick: fn });
   const toForm = () => { showTab("setup"); $("formBox").open = true; $("formBox").scrollIntoView({ behavior: "smooth" }); $("formLinkIn").focus(); };
@@ -914,7 +914,7 @@ function renderMode() {
       el("li", {}, el("b", { textContent: "Near each cutoff: " }), "open the Form's responses in Excel, press ", el("b", { textContent: "Ctrl+A, Ctrl+C" }), ", come back here and press ", el("b", { textContent: "Ctrl+V" }), " (or drop the .xlsx on the Inbox). ", B("Go to Inbox", () => showTab("inbox")))),
     other);
 }
-$("sayBtn").onclick = () => { const t = $("sayIn").value.trim(); game.say = t ? { text: t, at: Date.now() } : null; save(); liveBroadcast(true); toast(t ? (SunNet.upCount() ? "Message sent to every Planner." : "Saved. It goes out when the live link connects.") : "Message cleared."); };
+$("sayBtn").onclick = () => { const t = $("sayIn").value.trim(); game.say = t ? { text: t, at: Date.now() } : null; save(); if (game.say && liveOn()) SunNet.send({ t: "say", say: game.say, dais: daisInfo() }); /* the small message lands first; the state carries it to late joiners */ liveBroadcast(true); toast(t ? (SunNet.upCount() ? "Message sent to every Planner." : "Saved. It goes out when the live link connects.") : "Message cleared."); };
 
 // ---------- delegation PINs ----------
 // With PINs on, a live code only counts when it was made with that country's PIN (the Form still checks emails).
@@ -997,7 +997,7 @@ function renderDirectives(st) {
   $("dirList").replaceChildren(...(list.length ? list.map((d) => {
     const box = el("div", { className: "box" }, el("h2", { textContent: "Turn " + d.turn + " · " + cname(d.c) + (d.partners.length ? " + " + d.partners.map(cname).join(", ") : "") }),
       el("div", { textContent: "Committed: " + Object.entries(d.commit).map(([c, a]) => cname(c) + " " + amt(a)).join("; ") + (d.partners.some((p) => !d.commit[p]) ? " (waiting on " + d.partners.filter((p) => !d.commit[p]).map(cname).join(", ") + ")" : "") }),
-      d.text ? el("pre", { textContent: d.text }) : null, typeof demogDirButton === "function" ? demogDirButton(d) : null);
+      d.text ? el("pre", { textContent: d.text }) : null);
     if (d.ruling) box.append(el("div", { className: "verdict " + (d.ruling === "success" ? "ok" : "bad"), textContent: (d.ruling === "success" ? "Succeeded. Committed resources were removed from the game." : d.military ? "Failed (military). All resources lost." : "Failed. Half returned, rounded down.") + (d.outcome ? " Outcome: " + d.outcome : "") }));
     else {
       const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
@@ -1097,7 +1097,7 @@ function evText(ev) {
     case "adjust": return "Correction to " + cname(ev.c) + ": " + Object.entries(ev.delta || {}).map(([k, n]) => (n > 0 ? "+" : "") + n + " " + LABEL[k]).join(", ") + " — " + ev.reason;
     case "crisis": return cname(ev.c) + " put in crisis — " + ev.reason;
     case "withdraw": return "Invading military has left " + cname(ev.c);
-    case "policy": return cname(ev.c) + (ev.on ? " adopts " : " ends ") + (SunDemog.POLICY[ev.policy]?.name || ev.policy);
+    case "policy": return "Old action skipped (population policy; demographics was removed)";
     case "jump": return "Game set to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase];
     default: return ev.type;
   }
