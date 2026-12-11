@@ -161,6 +161,25 @@ th { font-size:12px; color:var(--muted); font-weight:600; }
 .codebox { font:12px/1.35 ui-monospace, Consolas, Menlo, monospace; word-break:break-all; background:var(--soft); border:1px dashed var(--line); padding:8px 10px; border-radius:8px; user-select:all; max-height:120px; overflow:auto; }
 textarea.code { width:100%; font:12px ui-monospace, Consolas, monospace; border:1px solid var(--line); border-radius:8px; padding:8px; }
 footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 26px; }
+/* smaller states (provinces) and infantry battalions */
+.sunmap .provs { pointer-events:none; }
+.sunmap .provs.click { pointer-events:auto; }
+.sunmap .prov path { fill:transparent; stroke:#2d5a1f; stroke-width:.35; stroke-opacity:.55; stroke-dasharray:1.6 1.2; }
+.sunmap .provs.click .prov { cursor:pointer; }
+.sunmap .provs.click .prov:hover path:first-child { fill:#ffffff38; }
+.sunmap .prov.taken path:first-child { stroke-opacity:.9; }
+.sunmap .prov .heldfill { stroke:none; }
+.sunmap .prov.sel path:first-child { stroke:#fff; stroke-width:1.6; stroke-dasharray:none; stroke-opacity:1; fill:#ffffff30; }
+.sunmap .prov.target path:first-child { stroke:#ff3b3b; stroke-width:1.8; stroke-dasharray:none; stroke-opacity:1; fill:#ff3b3b33; }
+.sunmap .provlbls { pointer-events:none; }
+.sunmap .provown { font-size:6px; fill:#3b0a0a; font-weight:800; }
+.sunmap .capstar { font-size:7px; fill:#7a5a00; text-anchor:middle; }
+.sunmap .unit rect { fill:#1d2a3a; stroke:#fff; stroke-width:.7; }
+.sunmap .unit text { font-size:6.4px; fill:#fff; font-weight:700; text-anchor:middle; font-family:system-ui,sans-serif; pointer-events:none; }
+.sunmap .unit.mine rect { fill:#8a5b00; stroke:#ffd23f; }
+.sunmap .unit.sel rect { stroke:#ff3b3b; stroke-width:1.6; }
+.sunmap .unit.click { cursor:pointer; }
+.sunmap .unit.foe rect { fill:#7a1d1d; }
 
 </style>
 <style>
@@ -582,7 +601,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
     const cname = (c) => config.countries[c]?.name || c;
 
     function initial() {
-      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0 };
       for (const c of codes) {
         const cc = config.countries[c];
         const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
@@ -593,6 +612,38 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
     }
 
     const need = (cond, msg) => { if (!cond) throw Error(msg); };
+    // Map military (Dec 11): a country's Military tokens can stand on the map as infantry battalions in provinces
+    // ("USA-3"). A province belongs to the country in its id unless it was conquered (st.provOwner).
+    // Battalions never add Military: their total is capped at what the country holds (plus Military
+    // committed to an open directive), and losses come off the battalions after every event.
+    const provHome = (p) => String(p).split("-")[0];
+    const ownerOf = (st, p) => st.provOwner[p] || provHome(p);
+    const unitsOf = (st, c) => st.units.filter((u) => u.c === c);
+    const unitSum = (st, c) => unitsOf(st, c).reduce((t, u) => t + u.n, 0);
+    function milCap(st, c) {
+      let cap = st.countries[c].hold.D;
+      for (const d of Object.values(st.directives)) if (!d.ruling && d.commit && d.commit[c]) cap += d.commit[c].D || 0;
+      return cap;
+    }
+    function relocate(st, u, prov, n) { // move n of battalion u; keeps its id when the whole battalion moves and none is there
+      const same = st.units.find((v) => v !== u && v.c === u.c && v.prov === prov && v.type === u.type);
+      if (!same && n === u.n) { u.prov = prov; return u; }
+      u.n -= n; return placeUnit(st, u.c, prov, n, u.type);
+    }
+    function placeUnit(st, c, prov, n, type) {
+      const same = st.units.find((u) => u.c === c && u.prov === prov && u.type === (type || "inf"));
+      if (same) { same.n += n; return same; }
+      const u = { id: "u" + (++st.unitSeq), c, prov, n, type: type || "inf" }; st.units.push(u); return u;
+    }
+    function cutUnits(list, n) { // take n strength off these battalions, largest first
+      let left = n;
+      while (left > 0) { const u = list.filter((v) => v.n > 0).sort((a, b) => b.n - a.n)[0]; if (!u) break; const k = Math.min(u.n, Math.max(1, Math.ceil(left / 2))); u.n -= k; left -= k; }
+      return n - left;
+    }
+    function trimUnits(st) {
+      for (const c of codes) { const over = unitSum(st, c) - milCap(st, c); if (over > 0) cutUnits(unitsOf(st, c), over); }
+      st.units = st.units.filter((u) => u.n > 0);
+    }
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
     function spend(st, c, amounts, why) {
       const h = country(st, c).hold;
@@ -853,12 +904,46 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
           else A.hold.D -= ev.attackerLoss;
           D.hold.D -= ev.defenderLoss;
           for (const o of helpers) country(st, o.c).hold.D -= (o.loss || 0);
+          if (ev.toProv || (ev.units && ev.units.length)) { // map side of the attack
+            if (ev.toProv) need(ownerOf(st, ev.toProv) === ev.defender, cname(ev.defender) + " doesn't hold " + ev.toProv + ".");
+            const att = st.units.filter((u) => (ev.units || []).includes(u.id) && u.c === ev.attacker);
+            cutUnits(att, ev.attackerLoss);
+            const there = st.units.filter((u) => u.c === ev.defender && u.prov === ev.toProv);
+            const cut = cutUnits(there, ev.defenderLoss); cutUnits(unitsOf(st, ev.defender).filter((u) => u.prov !== ev.toProv), ev.defenderLoss - cut);
+            if (ev.attackerWins && ev.toProv) {
+              for (const u of st.units) if (u.prov === ev.toProv && u.c !== ev.attacker) u.n = 0; // defenders still there retreat off the map
+              if (ev.attacker === provHome(ev.toProv)) delete st.provOwner[ev.toProv]; else st.provOwner[ev.toProv] = ev.attacker;
+              for (const u of att) if (u.n > 0) relocate(st, u, ev.toProv, u.n);
+              st.notes.push(cname(ev.attacker) + " took " + ev.toProv + " from " + cname(ev.defender) + ".");
+            }
+            st.units = st.units.filter((u) => u.n > 0);
+          }
           const left = (ev.committed || 0) - ev.attackerLoss;
           if (ev.attackerWins && ev.homeland) {
             enterCrisis(st, ev.defender, "lost an attack on its homeland to " + cname(ev.attacker) + (left > 0 ? ", which occupies it" : ""), left > 0 ? "occupation" : "homeland");
             if (left > 0) { D.occupiedBy = ev.attacker; D.occupiers = left; st.notes.push(cname(ev.attacker) + " occupies " + cname(ev.defender) + " with " + left + " Military left after the attack."); } // Tillotson, Dec 9
           }
           break;
+        }
+
+        case "deploy": { // dais: put Military on the map as a battalion
+          need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of Military.");
+          need(ownerOf(st, ev.prov) === ev.c, cname(ev.c) + " doesn't hold " + ev.prov + ".");
+          need(unitSum(st, ev.c) + ev.n <= milCap(st, ev.c), cname(ev.c) + " has only " + (milCap(st, ev.c) - unitSum(st, ev.c)) + " Military not on the map yet.");
+          placeUnit(st, ev.c, ev.prov, ev.n, ev.unitType); break;
+        }
+        case "move": { // dais: move a battalion (or part of it) to another province the country holds
+          const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone.");
+          need(ownerOf(st, ev.to) === u.c, cname(u.c) + " doesn't hold " + ev.to + ". To take it, record an attack.");
+          const n = ev.n == null ? u.n : ev.n; need(Number.isSafeInteger(n) && n > 0 && n <= u.n, "That battalion has " + u.n + ".");
+          relocate(st, u, ev.to, n); st.units = st.units.filter((v) => v.n > 0); break;
+        }
+        case "disband": { const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone."); const n = ev.n == null ? u.n : Math.min(u.n, ev.n); u.n -= n; st.units = st.units.filter((v) => v.n > 0); break; } // the Military stays in holdings
+        case "setOwner": { // dais ruling on who holds a province
+          need(ev.prov, "Pick a province."); country(st, ev.c);
+          if (ev.c === provHome(ev.prov)) delete st.provOwner[ev.prov]; else st.provOwner[ev.prov] = ev.c;
+          for (const u of st.units) if (u.prov === ev.prov && u.c !== ev.c) u.n = 0; // other troops there leave the map
+          st.units = st.units.filter((v) => v.n > 0); st.notes.push(ev.prov + " is now held by " + cname(ev.c) + "."); break;
         }
 
         case "resolution": { // Notes 98–104
@@ -909,6 +994,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
         case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }
         default: throw Error("Unknown event " + ev.type);
       }
+      trimUnits(st);
       return st;
     }
 
@@ -934,7 +1020,8 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
       return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
     }
 
-    return { settings: S, codes, stateCode, cname, initial, apply, replay, check };
+    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => [u.c, u.prov, u.n, u.type === "inf" ? 0 : u.type]) }); // compact map military for the turn code
+    return { settings: S, codes, stateCode, milOf, ownerOf, cname, initial, apply, replay, check };
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
@@ -1241,8 +1328,11 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
 // SunMap.draw(host, {
 //   codes, fill(c), label(c), title(c), onPick(c), selected, mine, badge(c),
 //   edits: { regions: { ISO: { label, holder } }, markers: [{ id, x, y, type, label, owner }], areas: [{ id, pts, label, owner }] },
-//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …]
+//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …],
+//   provinces: bool (draw the smaller states from SUN_PROVINCES), mil: { o: { prov: owner }, u: [units] },
+//   onProv(p), selProv, targetProv, onUnit(u), selUnit, unitCls(u)
 // })
+// Units may be { id, c, prov, n, type } or the turn code's compact [c, prov, n, type].
 (function (root) {
   const NS = "http://www.w3.org/2000/svg";
   const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
@@ -1294,6 +1384,24 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
         bx.append(mk("circle", { r: 7.5 })); const bt = mk("text", { y: 3.3 }); bt.textContent = b.text; bx.append(bt); labels.append(bx);
       }
     }
+    const P = root.SUN_PROVINCES, mil = o.mil || {}, owners = mil.o || {};
+    if (o.provinces && P) {
+      const pg = mk("g", { class: "provs" + (o.onProv ? " click" : "") }), plbl = mk("g", { class: "provlbls" });
+      const want = new Set(codes);
+      for (const p of P.provinces) {
+        if (!want.has(p.c)) continue;
+        const own = owners[p.id] || p.c, taken = own !== p.c;
+        const g = mk("g", { class: "prov" + (p.id === o.selProv ? " sel" : "") + (p.id === o.targetProv ? " target" : "") + (taken ? " taken" : ""), "data-p": p.id });
+        g.append(mk("path", { d: p.d }));
+        if (taken) g.append(mk("path", { d: p.d, fill: "url(#held)", class: "heldfill" }));
+        const t = mk("title"); t.textContent = (p.name || p.id) + " (" + p.id + ")" + (p.cap ? " · capital" : "") + "\nHeld by " + (o.nameOf ? o.nameOf(own) : own); g.append(t);
+        if (o.onProv) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onProv(p, own); });
+        pg.append(g);
+        if (taken) { const h = mk("text", { x: p.x, y: p.y + 3, class: "lbl provown" }); h.textContent = own; plbl.append(h); }
+        if (p.cap) { const s2 = mk("text", { x: p.x, y: p.y - 5, class: "capstar" }); s2.textContent = "★"; plbl.append(s2); }
+      }
+      svg.append(pg); over.append(plbl);
+    }
     for (const a of E.areas || []) {
       if (!a.pts || a.pts.length < 3) continue;
       const g = mk("g", { class: "area" + (o.onArea ? " click" : "") });
@@ -1318,6 +1426,22 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
       pins.append(g);
     }
     svg.append(pins);
+    if (P && mil.u && mil.u.length) { // infantry battalions, one chip per battalion, stacked in their province
+      const at = {}; for (const p of P.provinces) at[p.id] = p;
+      const ug = mk("g", { class: "units" }), stack = {};
+      for (const raw of mil.u) {
+        const u = Array.isArray(raw) ? { c: raw[0], prov: raw[1], n: raw[2], type: raw[3] || "inf" } : raw;
+        const p = at[u.prov]; if (!p) continue;
+        const k = stack[u.prov] = (stack[u.prov] || 0) + 1;
+        const g = mk("g", { class: "unit" + (u.c === o.mine ? " mine" : "") + (o.selUnit && u.id === o.selUnit ? " sel" : "") + (o.onUnit ? " click" : "") + (o.unitCls ? " " + o.unitCls(u) : ""), transform: "translate(" + (p.x) + "," + (p.y + 9 + (k - 1) * 11) + ")" });
+        g.append(mk("rect", { x: -17, y: -5.5, width: 34, height: 11, rx: 2.5 }));
+        const t = mk("text", { y: 3 }); t.textContent = "⚔ " + u.c + " " + u.n; g.append(t);
+        const tt = mk("title"); tt.textContent = "Infantry: " + u.n + " Military of " + (o.nameOf ? o.nameOf(u.c) : u.c) + " in " + (p.name || p.id); g.append(tt);
+        if (o.onUnit) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onUnit(u, p); });
+        ug.append(g);
+      }
+      svg.append(ug);
+    }
     if (o.draft && o.draft.length) {
       const d = mk("g", { class: "draft" });
       d.append(mk("polyline", { points: o.draft.map((p) => p.join(",")).join(" ") }));
@@ -1365,7 +1489,7 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
   }
   // A light-to-dark scale for "color by resource".
   function scale(v, max, hue = 95) { if (!max) return LAND; const t = Math.max(0, Math.min(1, v / max)); return `hsl(${hue} ${55 + 25 * t}% ${82 - 42 * t}%)`; }
-  root.SunMap = { draw, scale, MARKERS, LAND };
+  root.SunMap = { draw, scale, MARKERS, LAND, provsOf: (c) => (root.SUN_PROVINCES?.provinces || []).filter((p) => p.c === c), prov: (id) => (root.SUN_PROVINCES?.provinces || []).find((p) => p.id === id) };
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 </script>
@@ -1958,6 +2082,7 @@ function turnCode() {
     map: mapJson && mapJson.length < 1500 ? game.config.map : null,
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
+    mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
   });
 }
 async function copyTurnCode() {
@@ -2373,7 +2498,7 @@ function liveStop() { SunNet.stop(); clearInterval(live.beat); live.status = [];
 function liveMsg(m) {
   if (m.t === "act" && typeof m.codes === "string") {
     const ids = intake([[m.codes]], "live", { live: true, quiet: true });
-    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c)?.id; } catch { return null; } }).filter(Boolean) });
+    SunNet.send({ t: "got", ids: SunCodes.findSlips(m.codes).map((c) => { try { return SunEngine.parseSlip(c, pinFor)?.id; } catch { return null; } }).filter(Boolean) });
     void ids;
   } else if (m.t === "hello") { if (Date.now() - live.helloAt > 2500) { live.helloAt = Date.now(); liveBroadcast(true); } }
 }

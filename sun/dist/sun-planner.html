@@ -161,6 +161,25 @@ th { font-size:12px; color:var(--muted); font-weight:600; }
 .codebox { font:12px/1.35 ui-monospace, Consolas, Menlo, monospace; word-break:break-all; background:var(--soft); border:1px dashed var(--line); padding:8px 10px; border-radius:8px; user-select:all; max-height:120px; overflow:auto; }
 textarea.code { width:100%; font:12px ui-monospace, Consolas, monospace; border:1px solid var(--line); border-radius:8px; padding:8px; }
 footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 26px; }
+/* smaller states (provinces) and infantry battalions */
+.sunmap .provs { pointer-events:none; }
+.sunmap .provs.click { pointer-events:auto; }
+.sunmap .prov path { fill:transparent; stroke:#2d5a1f; stroke-width:.35; stroke-opacity:.55; stroke-dasharray:1.6 1.2; }
+.sunmap .provs.click .prov { cursor:pointer; }
+.sunmap .provs.click .prov:hover path:first-child { fill:#ffffff38; }
+.sunmap .prov.taken path:first-child { stroke-opacity:.9; }
+.sunmap .prov .heldfill { stroke:none; }
+.sunmap .prov.sel path:first-child { stroke:#fff; stroke-width:1.6; stroke-dasharray:none; stroke-opacity:1; fill:#ffffff30; }
+.sunmap .prov.target path:first-child { stroke:#ff3b3b; stroke-width:1.8; stroke-dasharray:none; stroke-opacity:1; fill:#ff3b3b33; }
+.sunmap .provlbls { pointer-events:none; }
+.sunmap .provown { font-size:6px; fill:#3b0a0a; font-weight:800; }
+.sunmap .capstar { font-size:7px; fill:#7a5a00; text-anchor:middle; }
+.sunmap .unit rect { fill:#1d2a3a; stroke:#fff; stroke-width:.7; }
+.sunmap .unit text { font-size:6.4px; fill:#fff; font-weight:700; text-anchor:middle; font-family:system-ui,sans-serif; pointer-events:none; }
+.sunmap .unit.mine rect { fill:#8a5b00; stroke:#ffd23f; }
+.sunmap .unit.sel rect { stroke:#ff3b3b; stroke-width:1.6; }
+.sunmap .unit.click { cursor:pointer; }
+.sunmap .unit.foe rect { fill:#7a1d1d; }
 
 </style>
 <style>
@@ -230,6 +249,14 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 .layout > * { min-width:0; }
 #mapBy { flex-wrap:wrap; }
 .qr svg { width:220px; height:auto; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; display:block; margin-top:6px; }
+.treqwrap { max-width:1240px; margin:10px auto 0; padding:0 16px; }
+.treqwrap[hidden] { display:none; }
+.treqs { border-left:6px solid #e0a100; }
+.treqs h2 { margin-top:0; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+.treq { display:flex; gap:12px; align-items:flex-start; border-top:1px solid var(--line); padding:10px 0 4px; }
+.treq .flag { font-size:32px; line-height:1; } .treq .flag.code { font-size:13px; padding:6px 5px; }
+.treq .terms { font-size:15px; margin:2px 0; }
+.treq .acts { display:flex; gap:8px; flex-shrink:0; }
 .hold input { width:4.2em; padding:2px 4px; border:1px solid var(--line); border-radius:6px; text-align:right; }
 </style>
 </head>
@@ -256,6 +283,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 </div></div>
 
 <div class="say" id="say" hidden></div>
+<div class="treqwrap" id="treqBox" hidden></div>
 <div class="layout">
   <aside>
     <section class="card">
@@ -359,7 +387,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
   </ol>
   <h3>Good to know</h3>
   <ul class="hint" style="font-size:14px;padding-left:20px">
-    <li><b>Trades</b> need both partners to send the same trade, the other way around.</li>
+    <li><b>Trades</b> need both partners to send the same trade, the other way around. With the live link on, your trade goes to your partner as a request: they press <b>Accept</b> and the dais gets both halves.</li>
     <li><b>Maintenance</b> happens by itself after Trading. The dais takes Food, then goods, then Food… until your bill is paid. If you run out, your country goes into <b>crisis</b>: you lose half your tokens once, and your engines make half as much for a while.</li>
     <li><b>Manpower and Land use</b> refill every turn and can't be traded. Spending all your Land use 2 turns in a row causes an environmental disaster.</li>
     <li><b>Greenhouse gas</b> is in the top corner. Food and goods used for maintenance add to it. If it reaches the limit, <b>everyone loses</b>.</li>
@@ -503,7 +531,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const cname = (c) => config.countries[c]?.name || c;
 
     function initial() {
-      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
+      const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0 };
       for (const c of codes) {
         const cc = config.countries[c];
         const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
@@ -514,6 +542,38 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     }
 
     const need = (cond, msg) => { if (!cond) throw Error(msg); };
+    // Map military (Dec 11): a country's Military tokens can stand on the map as infantry battalions in provinces
+    // ("USA-3"). A province belongs to the country in its id unless it was conquered (st.provOwner).
+    // Battalions never add Military: their total is capped at what the country holds (plus Military
+    // committed to an open directive), and losses come off the battalions after every event.
+    const provHome = (p) => String(p).split("-")[0];
+    const ownerOf = (st, p) => st.provOwner[p] || provHome(p);
+    const unitsOf = (st, c) => st.units.filter((u) => u.c === c);
+    const unitSum = (st, c) => unitsOf(st, c).reduce((t, u) => t + u.n, 0);
+    function milCap(st, c) {
+      let cap = st.countries[c].hold.D;
+      for (const d of Object.values(st.directives)) if (!d.ruling && d.commit && d.commit[c]) cap += d.commit[c].D || 0;
+      return cap;
+    }
+    function relocate(st, u, prov, n) { // move n of battalion u; keeps its id when the whole battalion moves and none is there
+      const same = st.units.find((v) => v !== u && v.c === u.c && v.prov === prov && v.type === u.type);
+      if (!same && n === u.n) { u.prov = prov; return u; }
+      u.n -= n; return placeUnit(st, u.c, prov, n, u.type);
+    }
+    function placeUnit(st, c, prov, n, type) {
+      const same = st.units.find((u) => u.c === c && u.prov === prov && u.type === (type || "inf"));
+      if (same) { same.n += n; return same; }
+      const u = { id: "u" + (++st.unitSeq), c, prov, n, type: type || "inf" }; st.units.push(u); return u;
+    }
+    function cutUnits(list, n) { // take n strength off these battalions, largest first
+      let left = n;
+      while (left > 0) { const u = list.filter((v) => v.n > 0).sort((a, b) => b.n - a.n)[0]; if (!u) break; const k = Math.min(u.n, Math.max(1, Math.ceil(left / 2))); u.n -= k; left -= k; }
+      return n - left;
+    }
+    function trimUnits(st) {
+      for (const c of codes) { const over = unitSum(st, c) - milCap(st, c); if (over > 0) cutUnits(unitsOf(st, c), over); }
+      st.units = st.units.filter((u) => u.n > 0);
+    }
     const country = (st, c) => { need(st.countries[c], "Unknown country " + c + "."); return st.countries[c]; };
     function spend(st, c, amounts, why) {
       const h = country(st, c).hold;
@@ -774,12 +834,46 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
           else A.hold.D -= ev.attackerLoss;
           D.hold.D -= ev.defenderLoss;
           for (const o of helpers) country(st, o.c).hold.D -= (o.loss || 0);
+          if (ev.toProv || (ev.units && ev.units.length)) { // map side of the attack
+            if (ev.toProv) need(ownerOf(st, ev.toProv) === ev.defender, cname(ev.defender) + " doesn't hold " + ev.toProv + ".");
+            const att = st.units.filter((u) => (ev.units || []).includes(u.id) && u.c === ev.attacker);
+            cutUnits(att, ev.attackerLoss);
+            const there = st.units.filter((u) => u.c === ev.defender && u.prov === ev.toProv);
+            const cut = cutUnits(there, ev.defenderLoss); cutUnits(unitsOf(st, ev.defender).filter((u) => u.prov !== ev.toProv), ev.defenderLoss - cut);
+            if (ev.attackerWins && ev.toProv) {
+              for (const u of st.units) if (u.prov === ev.toProv && u.c !== ev.attacker) u.n = 0; // defenders still there retreat off the map
+              if (ev.attacker === provHome(ev.toProv)) delete st.provOwner[ev.toProv]; else st.provOwner[ev.toProv] = ev.attacker;
+              for (const u of att) if (u.n > 0) relocate(st, u, ev.toProv, u.n);
+              st.notes.push(cname(ev.attacker) + " took " + ev.toProv + " from " + cname(ev.defender) + ".");
+            }
+            st.units = st.units.filter((u) => u.n > 0);
+          }
           const left = (ev.committed || 0) - ev.attackerLoss;
           if (ev.attackerWins && ev.homeland) {
             enterCrisis(st, ev.defender, "lost an attack on its homeland to " + cname(ev.attacker) + (left > 0 ? ", which occupies it" : ""), left > 0 ? "occupation" : "homeland");
             if (left > 0) { D.occupiedBy = ev.attacker; D.occupiers = left; st.notes.push(cname(ev.attacker) + " occupies " + cname(ev.defender) + " with " + left + " Military left after the attack."); } // Tillotson, Dec 9
           }
           break;
+        }
+
+        case "deploy": { // dais: put Military on the map as a battalion
+          need(Number.isSafeInteger(ev.n) && ev.n > 0, "Give a whole number of Military.");
+          need(ownerOf(st, ev.prov) === ev.c, cname(ev.c) + " doesn't hold " + ev.prov + ".");
+          need(unitSum(st, ev.c) + ev.n <= milCap(st, ev.c), cname(ev.c) + " has only " + (milCap(st, ev.c) - unitSum(st, ev.c)) + " Military not on the map yet.");
+          placeUnit(st, ev.c, ev.prov, ev.n, ev.unitType); break;
+        }
+        case "move": { // dais: move a battalion (or part of it) to another province the country holds
+          const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone.");
+          need(ownerOf(st, ev.to) === u.c, cname(u.c) + " doesn't hold " + ev.to + ". To take it, record an attack.");
+          const n = ev.n == null ? u.n : ev.n; need(Number.isSafeInteger(n) && n > 0 && n <= u.n, "That battalion has " + u.n + ".");
+          relocate(st, u, ev.to, n); st.units = st.units.filter((v) => v.n > 0); break;
+        }
+        case "disband": { const u = st.units.find((v) => v.id === ev.unit); need(u, "That battalion is gone."); const n = ev.n == null ? u.n : Math.min(u.n, ev.n); u.n -= n; st.units = st.units.filter((v) => v.n > 0); break; } // the Military stays in holdings
+        case "setOwner": { // dais ruling on who holds a province
+          need(ev.prov, "Pick a province."); country(st, ev.c);
+          if (ev.c === provHome(ev.prov)) delete st.provOwner[ev.prov]; else st.provOwner[ev.prov] = ev.c;
+          for (const u of st.units) if (u.prov === ev.prov && u.c !== ev.c) u.n = 0; // other troops there leave the map
+          st.units = st.units.filter((v) => v.n > 0); st.notes.push(ev.prov + " is now held by " + cname(ev.c) + "."); break;
         }
 
         case "resolution": { // Notes 98–104
@@ -830,6 +924,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
         case "endCrisis": { const x = country(st, ev.c); need(x.crisis, cname(ev.c) + " isn't in crisis."); endCrisis(st, ev.c, ev.reason || "dais ruling"); break; }
         default: throw Error("Unknown event " + ev.type);
       }
+      trimUnits(st);
       return st;
     }
 
@@ -855,7 +950,8 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
       return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
     }
 
-    return { settings: S, codes, stateCode, cname, initial, apply, replay, check };
+    const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => [u.c, u.prov, u.n, u.type === "inf" ? 0 : u.type]) }); // compact map military for the turn code
+    return { settings: S, codes, stateCode, milOf, ownerOf, cname, initial, apply, replay, check };
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
@@ -1157,8 +1253,11 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
 // SunMap.draw(host, {
 //   codes, fill(c), label(c), title(c), onPick(c), selected, mine, badge(c),
 //   edits: { regions: { ISO: { label, holder } }, markers: [{ id, x, y, type, label, owner }], areas: [{ id, pts, label, owner }] },
-//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …]
+//   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …],
+//   provinces: bool (draw the smaller states from SUN_PROVINCES), mil: { o: { prov: owner }, u: [units] },
+//   onProv(p), selProv, targetProv, onUnit(u), selUnit, unitCls(u)
 // })
+// Units may be { id, c, prov, n, type } or the turn code's compact [c, prov, n, type].
 (function (root) {
   const NS = "http://www.w3.org/2000/svg";
   const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
@@ -1210,6 +1309,24 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
         bx.append(mk("circle", { r: 7.5 })); const bt = mk("text", { y: 3.3 }); bt.textContent = b.text; bx.append(bt); labels.append(bx);
       }
     }
+    const P = root.SUN_PROVINCES, mil = o.mil || {}, owners = mil.o || {};
+    if (o.provinces && P) {
+      const pg = mk("g", { class: "provs" + (o.onProv ? " click" : "") }), plbl = mk("g", { class: "provlbls" });
+      const want = new Set(codes);
+      for (const p of P.provinces) {
+        if (!want.has(p.c)) continue;
+        const own = owners[p.id] || p.c, taken = own !== p.c;
+        const g = mk("g", { class: "prov" + (p.id === o.selProv ? " sel" : "") + (p.id === o.targetProv ? " target" : "") + (taken ? " taken" : ""), "data-p": p.id });
+        g.append(mk("path", { d: p.d }));
+        if (taken) g.append(mk("path", { d: p.d, fill: "url(#held)", class: "heldfill" }));
+        const t = mk("title"); t.textContent = (p.name || p.id) + " (" + p.id + ")" + (p.cap ? " · capital" : "") + "\nHeld by " + (o.nameOf ? o.nameOf(own) : own); g.append(t);
+        if (o.onProv) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onProv(p, own); });
+        pg.append(g);
+        if (taken) { const h = mk("text", { x: p.x, y: p.y + 3, class: "lbl provown" }); h.textContent = own; plbl.append(h); }
+        if (p.cap) { const s2 = mk("text", { x: p.x, y: p.y - 5, class: "capstar" }); s2.textContent = "★"; plbl.append(s2); }
+      }
+      svg.append(pg); over.append(plbl);
+    }
     for (const a of E.areas || []) {
       if (!a.pts || a.pts.length < 3) continue;
       const g = mk("g", { class: "area" + (o.onArea ? " click" : "") });
@@ -1234,6 +1351,22 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
       pins.append(g);
     }
     svg.append(pins);
+    if (P && mil.u && mil.u.length) { // infantry battalions, one chip per battalion, stacked in their province
+      const at = {}; for (const p of P.provinces) at[p.id] = p;
+      const ug = mk("g", { class: "units" }), stack = {};
+      for (const raw of mil.u) {
+        const u = Array.isArray(raw) ? { c: raw[0], prov: raw[1], n: raw[2], type: raw[3] || "inf" } : raw;
+        const p = at[u.prov]; if (!p) continue;
+        const k = stack[u.prov] = (stack[u.prov] || 0) + 1;
+        const g = mk("g", { class: "unit" + (u.c === o.mine ? " mine" : "") + (o.selUnit && u.id === o.selUnit ? " sel" : "") + (o.onUnit ? " click" : "") + (o.unitCls ? " " + o.unitCls(u) : ""), transform: "translate(" + (p.x) + "," + (p.y + 9 + (k - 1) * 11) + ")" });
+        g.append(mk("rect", { x: -17, y: -5.5, width: 34, height: 11, rx: 2.5 }));
+        const t = mk("text", { y: 3 }); t.textContent = "⚔ " + u.c + " " + u.n; g.append(t);
+        const tt = mk("title"); tt.textContent = "Infantry: " + u.n + " Military of " + (o.nameOf ? o.nameOf(u.c) : u.c) + " in " + (p.name || p.id); g.append(tt);
+        if (o.onUnit) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onUnit(u, p); });
+        ug.append(g);
+      }
+      svg.append(ug);
+    }
     if (o.draft && o.draft.length) {
       const d = mk("g", { class: "draft" });
       d.append(mk("polyline", { points: o.draft.map((p) => p.join(",")).join(" ") }));
@@ -1281,7 +1414,7 @@ var SUN_MAP = {"w":1000,"h":508,"bg":"M990,345L991,345L991,346L990,347L989,348L9
   }
   // A light-to-dark scale for "color by resource".
   function scale(v, max, hue = 95) { if (!max) return LAND; const t = Math.max(0, Math.min(1, v / max)); return `hsl(${hue} ${55 + 25 * t}% ${82 - 42 * t}%)`; }
-  root.SunMap = { draw, scale, MARKERS, LAND };
+  root.SunMap = { draw, scale, MARKERS, LAND, provsOf: (c) => (root.SUN_PROVINCES?.provinces || []).filter((p) => p.c === c), prov: (id) => (root.SUN_PROVINCES?.provinces || []).find((p) => p.id === id) };
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 </script>
@@ -3930,7 +4063,7 @@ const KEY = "sun-planner-v3";
 // Older Planners saved under "sun-planner-v2" ({ period, mine, board, country }): read that once if there's no v3 yet.
 let st; try { const raw = store.getItem(KEY) ?? store.getItem("sun-planner-v2"); st = raw ? C.readPlannerFile(raw) : {}; } catch { st = {}; }
 function settle() {
-  st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null;
+  st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null; st.treqs ??= [];
   if (st.board) for (const k of ["applied", "open", "rejected"]) st.board[k] = new Set(st.board[k] || []);
 }
 settle();
@@ -4013,6 +4146,7 @@ function loadCode(text, opts = {}) {
   const old = st.plan.filter((it) => it.turn < b.turn);
   const lost = old.filter((it) => !(prev && prev.turn === it.turn && prev.applied.has(it.id) && !prev.open.has(it.id)));
   st.plan = st.plan.filter((it) => it.turn >= b.turn);
+  st.treqs = st.treqs.filter((r) => r.period === st.period && r.turn >= b.turn); // requests from earlier turns can't be traded any more
   const changed = !prev || prev.turn !== b.turn || prev.phase !== b.phase;
   if (changed || !opts.live) st.mine = null; // the dais's numbers replace "my own records" changes
   if (b.map) st.map = b.map;
@@ -4114,7 +4248,7 @@ function renderPlan() {
       : s === "bad" ? el("div", { className: "hint", style: "color:var(--bad)", textContent: it.kind === "TRD" ? "No matching trade came in, or someone didn't have enough. Remove it and add it again if you still agree." : "The dais couldn't apply this, probably because the numbers changed. Remove it, check your resources, and add it again." }) : null;
     return el("li", { className: s === "done" ? "done" : s === "bad" ? "bad" : "" },
       el("div", { className: "k", textContent: KIND_NAME[it.kind] + (KIND_PHASE[it.kind] === "SPEND" && phase() !== "SPEND" ? " · applied in Spending" : "") }),
-      el("div", { className: "s", textContent: it.summary }), extra,
+      el("div", { className: "s", textContent: it.summary }), extra, reqNote(it, s),
       it.got && s === "sent" ? el("div", { className: "hint", textContent: "The dais received it ✓" }) : null,
       it.showQr ? el("div", { className: "qr", innerHTML: qrSvg(codeOf(it)) }) : null,
       el("div", { className: "x" }, el("span", { className: "tag " + cls, textContent: s === "sent" && it.got ? "Received · waiting for its phase" : label }),
@@ -4126,6 +4260,14 @@ function renderPlan() {
   $("sendBtn").disabled = !board() || (!fresh.length && !again.length) || phase() === "OVER";
   $("sendBtn").textContent = fresh.length ? "Send " + fresh.length + " action" + (fresh.length > 1 ? "s" : "") + " to the dais" + (live ? "" : " ▸") : again.length ? "Send again" : "Send to the dais";
   if (!$("sendHelp").dataset.keep) $("sendHelp").replaceChildren(fresh.length ? el("p", { className: "hint", textContent: live ? "Sends straight to the dais over " + live.name + "." : formLink() ? "The class Form opens with your plan filled in. Press Submit there." : "Your codes are copied. Paste them into the class Form and press Submit." }) : again.length ? el("p", { className: "hint", textContent: "Didn't press Submit in the Form? Send again. The dais never applies an action twice." }) : "");
+}
+// Trades sent as a live request: what the partner answered.
+function reqNote(it, s) {
+  if (it.kind !== "TRD" || !it.req) return null;
+  const who = nameOf(it.d.to);
+  if (it.ans?.ok) return el("div", { className: "hint", style: "color:var(--ok)", textContent: "Accepted by " + who + " ✓" });
+  if (it.ans) return el("div", { className: "hint", style: "color:var(--bad)", textContent: "Declined by " + who + ". Remove it if the trade is off." });
+  return s === "done" || s === "bad" ? null : el("div", { className: "hint", textContent: "Trade request sent to " + who + " · waiting for them to accept" });
 }
 function removeItem(it) {
   if ((status(it) === "sent" || status(it) === "partner") && !confirm("You already sent this. Remove it from your plan anyway? (If the dais applies it, it still counts.)")) return;
@@ -4140,7 +4282,7 @@ $("sendBtn").onclick = async () => {
   const live = SunLink.live();
   const help = $("sendHelp"); help.dataset.keep = "1";
   if (SunNet.upCount() && !live) {
-    if (sendLive(list)) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } save(); renderAll(); help.dataset.keep = "1"; help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent over the live link. It turns to Received when the dais has it." }), el("button", { className: "btn small", type: "button", textContent: "Use the Form instead", onclick: () => sendForm(list) })); return; }
+    if (sendLive(list)) { markSentLive(list); save(); renderAll(); help.dataset.keep = "1"; help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent over the live link. It turns to Received when the dais has it." }), el("button", { className: "btn small", type: "button", textContent: "Use the Form instead", onclick: () => sendForm(list) })); return; }
   }
   sendForm(list);
 };
@@ -4246,30 +4388,46 @@ function renderOffering() {
 }
 
 // ---------- checks for the action being built ----------
+// The checks every action needs before anything else. Any message here means nothing can be added.
+function gate() {
+  const c = st.country, b = board();
+  if (!c) return [["bad", "Pick your country first."]];
+  if (!b) return [["bad", "Load this turn's code from Teams first (Ctrl+V anywhere)."]];
+  if (!b.countries[c]) return [["bad", "This turn code doesn't include " + nameOf(c) + ". Check your class and country."]];
+  if (b.phase === "OVER") return [["bad", "The game is over."]];
+  if (b.phase === "SETUP") return [["bad", "The game hasn't started. Wait for the turn 1 code."]];
+  return [];
+}
+const overMsgs = (msgs, o, pool, label) => { for (const [k, v] of Object.entries(o)) if (v > (pool[k] ?? 0)) msgs.push(["bad", "You'll only have " + Math.max(0, pool[k] ?? 0) + " " + LABEL[k] + (label || "") + "."]); };
+// One trade from my side: I give `give` to `to` and get `get`. Used for the Trade tab and for incoming requests.
+function tradeChecks(to, give, get, p) {
+  const msgs = [];
+  if (phase() === "SPEND") msgs.push(["bad", "Trading is over for this turn."]);
+  if (!to) msgs.push(["bad", "Pick who you're trading with."]);
+  if (!Object.keys(give).length && !Object.keys(get).length) msgs.push(["bad", "Enter what you give and what you get."]);
+  for (const k of TRADABLE) if (give[k] && get[k]) msgs.push(["bad", LABEL[k] + " is on both sides."]);
+  overMsgs(msgs, give, p.afterTrades, " after your other trades");
+  const theirs = countryNow(to)?.hold || {};
+  for (const [k, v] of Object.entries(get)) if (v > (theirs[k] || 0)) msgs.push(["warn", nameOf(to) + " only has " + (theirs[k] || 0) + " " + LABEL[k] + "."]);
+  if (to && !Object.keys(get).length) msgs.push(["warn", "You get nothing back. That's a gift."]);
+  return msgs;
+}
+const tradeBody = (d) => `to=${d.to};give=${fmt(d.give)};get=${fmt(d.get)}`;
+const tradeSummary = (d) => "Give " + nameOf(d.to) + " " + words(d.give) + " · get " + words(d.get);
 function build() {
   const c = st.country, b = board(), msgs = [], p = project();
   if (ui.tab === "WLD") return { none: true };
-  if (!c) return { msgs: [["bad", "Pick your country first."]] };
-  if (!b) return { msgs: [["bad", "Load this turn's code from Teams first (Ctrl+V anywhere)."]] };
-  if (!b.countries[c]) return { msgs: [["bad", "This turn code doesn't include " + nameOf(c) + ". Check your class and country."]] };
-  if (b.phase === "OVER") return { msgs: [["bad", "The game is over."]] };
-  if (b.phase === "SETUP") return { msgs: [["bad", "The game hasn't started. Wait for the turn 1 code."]] };
+  const g = gate(); if (g.length) return { msgs: g };
   const kind = ui.tab;
-  if (KIND_PHASE[kind] === "TRADE" && b.phase === "SPEND") msgs.push(["bad", "Trading is over for this turn."]);
-  const over = (o, pool, label) => { for (const [k, v] of Object.entries(o)) if (v > (pool[k] ?? 0)) msgs.push(["bad", "You'll only have " + Math.max(0, pool[k] ?? 0) + " " + LABEL[k] + (label || "") + "."]); };
+  const over = (o, pool, label) => overMsgs(msgs, o, pool, label);
   let body, summary, d;
   if (kind === "TRD") {
     const to = ui.to, give = amounts("trdGive"), get = amounts("trdGet");
-    if (!to) msgs.push(["bad", "Pick who you're trading with."]);
-    if (!Object.keys(give).length && !Object.keys(get).length) msgs.push(["bad", "Enter what you give and what you get."]);
-    for (const k of TRADABLE) if (give[k] && get[k]) msgs.push(["bad", LABEL[k] + " is on both sides."]);
-    over(give, p.afterTrades, " after your other trades");
-    const theirs = countryNow(to)?.hold || {};
-    for (const [k, v] of Object.entries(get)) if (v > (theirs[k] || 0)) msgs.push(["warn", nameOf(to) + " only has " + (theirs[k] || 0) + " " + LABEL[k] + "."]);
-    if (to && !Object.keys(get).length) msgs.push(["warn", "You get nothing back. That's a gift."]);
-    body = `to=${to};give=${fmt(give)};get=${fmt(get)}`; d = { to, give, get };
-    summary = "Give " + nameOf(to) + " " + words(give) + " · get " + words(get);
-    $("trdMirror").replaceChildren(...(to ? [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) })] : []));
+    msgs.push(...tradeChecks(to, give, get, p));
+    d = { to, give, get }; body = tradeBody(d); summary = tradeSummary(d);
+    const mirror = el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) });
+    $("trdMirror").replaceChildren(...(!to ? [] : liveUp() ? [el("b", { textContent: "This sends a trade request to " + playerOf(to) + " (" + nameOf(to) + ")." }), el("div", { textContent: "They press Accept on their Planner. If it doesn't show up for them, they add it by hand:" }), mirror]
+      : [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), mirror]));
   } else if (kind === "UPG") {
     const k = ui.eng, from = p.l[k], to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
     const pa = n($("upg" + a)?.value), pb = n($("upg" + bb)?.value);
@@ -4308,20 +4466,23 @@ function refresh() {
   if (r.none) return r;
   $("checks").replaceChildren(...r.msgs.map(([k, t]) => el("div", { className: "msg " + k, textContent: (k === "bad" ? "✗ " : k === "warn" ? "⚠ " : "") + t })));
   $("addBtn").disabled = r.msgs.some(([k]) => k === "bad");
+  $("addBtn").textContent = r.kind === "TRD" && ui.to && liveUp() ? "Send trade request to " + nameOf(ui.to) : "Add to my plan";
   $("addHint").textContent = $("addBtn").disabled ? "" : r.summary;
   return r;
 }
 $("addBtn").onclick = () => {
   const r = refresh(); if ($("addBtn").disabled) return;
   const id = C.newId();
-  st.plan.push({ id, kind: r.kind, turn: turn(), period: st.period, c: st.country, body: r.body, summary: r.summary, d: r.d, sent: null });
+  const it = { id, kind: r.kind, turn: turn(), period: st.period, c: st.country, body: r.body, summary: r.summary, d: r.d, sent: null };
+  st.plan.push(it);
+  const asked = r.kind === "TRD" && liveUp() && requestTrade(it);
   save();
   if (r.kind === "TRD") { clearAmounts("trdGive"); clearAmounts("trdGet"); ui.to = ""; }
   if (r.kind === "DIR") { clearAmounts("dirGive"); $("dirSay").value = ""; ui.dirWith.clear(); }
   if (r.kind === "OFR") clearAmounts("ofrGive");
   if (r.kind === "UPG") autoPay = true;
   delete $("sendHelp").dataset.keep;
-  renderAll(); toast("Added to your plan. Press Send when you're ready.");
+  renderAll(); toast(asked ? "Trade request sent to " + nameOf(it.d.to) + ". Your half went to the dais too." : "Added to your plan. Press Send when you're ready.");
 };
 document.querySelector("main").addEventListener("input", (e) => { if (e.target.closest("#pane-UPG")) autoPay = false; refresh(); if (e.target.closest("#pane-TRD")) {} });
 
@@ -4380,7 +4541,7 @@ function crisisPopup(until) {
     el("button", { className: "btn primary", type: "button", textContent: "OK", onclick: () => box.remove() })));
   document.body.append(box);
 }
-function renderAll() { renderTop(); renderMe(); renderHold(); renderPlan(); renderPane(); refresh(); renderLive(); renderSay(); }
+function renderAll() { renderTop(); renderMe(); renderHold(); renderPlan(); renderPane(); refresh(); renderLive(); renderSay(); renderReqs(); }
 let holdT; function renderHoldSoon() { clearTimeout(holdT); holdT = setTimeout(() => { renderTop(); renderPlan(); renderPane(); refresh(); }, 250); }
 
 
@@ -4404,11 +4565,12 @@ $("editMine").onchange = () => {
 const liveState = { status: [], helloT: null, retryT: null };
 function liveStart() {
   if (!st.room) return;
-  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
+  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
   clearInterval(liveState.helloT); liveState.helloT = setInterval(() => { if (!board() || Date.now() - (liveState.lastState || 0) > 60000) hello(); }, 30000);
   clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
+  clearInterval(liveState.reqT); liveState.reqT = setInterval(resendReqs, 20000);
 }
-function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); }
+function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
 function liveMsg(m) {
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
@@ -4419,12 +4581,90 @@ function liveMsg(m) {
   } else if (m.t === "got" && Array.isArray(m.ids)) {
     let hit = false; for (const it of st.plan) if (m.ids.includes(it.id) && !it.got) { it.got = true; hit = true; }
     if (hit) { save(); renderPlan(); }
-  }
+  } else if (m.t === "treq") gotReq(m);
+  else if (m.t === "tans") gotAns(m);
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
   return SunNet.send({ t: "act", c: st.country, codes }) > 0;
 }
+const liveUp = () => !!(st.room && SunNet.upCount());
+function markSentLive(list) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } }
+
+// ---------- trade requests (live link only) ----------
+// With the live link up, a trade goes out as a request: my own half goes to the dais right away, and the partner's
+// Planner shows it with Accept and Decline. Accept adds the mirrored trade to their plan and sends it to the dais,
+// so the dais has both halves. Anyone with the class key could send a fake request, but accepting only makes the
+// receiver's own half: the trade completes only if the real requester's (PIN-signed) code reaches the dais too.
+// SunNet stamps its own `from` (the sender's link id) on every message, so the countries travel as c (sender) and to.
+const reqMsg = (it) => ({ t: "treq", id: it.id, c: it.c, to: it.d.to, period: it.period, turn: it.turn, give: it.d.give, get: it.d.get });
+function requestTrade(it) {
+  if (!it.sent && sendLive([it])) markSentLive([it]);
+  it.req = { at: new Date().toISOString() };
+  return SunNet.send(reqMsg(it)) > 0;
+}
+function resendReqs() {
+  if (!SunNet.upCount()) return;
+  for (const it of thisTurn()) if (it.kind === "TRD" && it.req && !it.ans && pending(it)) SunNet.send(reqMsg(it));
+}
+const amountsOk = (o) => o && typeof o === "object" && !Array.isArray(o) && Object.entries(o).every(([k, v]) => TRADABLE.includes(k) && Number.isInteger(v) && v > 0);
+const answer = (r) => SunNet.send({ t: "tans", id: r.id, ok: r.ans === "ok", c: r.to, to: r.c });
+function gotReq(m) {
+  if (typeof m.id !== "string" || !/^[A-Z0-9]{4,12}$/.test(m.id) || !st.country || m.c === st.country || m.to !== st.country) return;
+  if (m.period !== st.period || !cfg().countries[m.c] || !Number.isInteger(m.turn) || m.turn < turn()) return;
+  if (!amountsOk(m.give) || !amountsOk(m.get)) return;
+  const had = st.treqs.find((r) => r.id === m.id);
+  if (had) { if (had.ans && had.c === m.c) answer(had); return; } // they missed my answer: say it again
+  st.treqs.push({ id: m.id, c: m.c, to: m.to, period: m.period, turn: m.turn, give: { ...m.give }, get: { ...m.get }, at: new Date().toISOString() });
+  save(); renderReqs();
+  if (m.turn === turn()) toast(nameOf(m.c) + " sent you a trade request.");
+}
+function gotAns(m) {
+  if (m.to !== st.country || typeof m.id !== "string") return;
+  const it = st.plan.find((x) => x.id === m.id && x.kind === "TRD" && x.c === st.country && x.d.to === m.c);
+  if (!it || it.ans) return;
+  it.ans = { ok: !!m.ok, at: new Date().toISOString() }; save(); renderPlan();
+  toast(nameOf(m.c) + (m.ok ? " accepted your trade ✓" : " declined your trade."), !m.ok);
+}
+const openReqs = () => (board() ? st.treqs.filter((r) => !r.ans && r.to === st.country && r.period === st.period && r.turn === turn()) : []);
+// The request from my side: I give what they get, and get what they give.
+const reqMine = (r) => ({ to: r.c, give: { ...r.get }, get: { ...r.give } });
+function reqChecks(r) { const g = gate(); return g.length ? g : tradeChecks(r.c, reqMine(r).give, reqMine(r).get, project()); }
+function renderReqs() {
+  const list = openReqs(), box = $("treqBox");
+  box.hidden = !list.length;
+  if (!list.length) { box.replaceChildren(); return; }
+  const p = project();
+  box.replaceChildren(el("section", { className: "card treqs" },
+    el("h2", {}, "Incoming trade requests ", el("span", { className: "hint", textContent: "Only accept trades you agreed on out loud." })),
+    ...list.map((r) => {
+      const d = reqMine(r), msgs = reqChecks(r), bad = msgs.some(([k]) => k === "bad");
+      const after = p ? { ...p.afterTrades } : null;
+      if (after) { for (const [k, v] of Object.entries(d.give)) after[k] -= v; for (const [k, v] of Object.entries(d.get)) after[k] += v; }
+      const keys = TRADABLE.filter((k) => d.give[k] || d.get[k]);
+      return el("div", { className: "treq" },
+        C.flagEl(r.c),
+        el("div", { className: "grow" },
+          el("div", {}, el("b", { textContent: nameOf(r.c) }), el("span", { className: "hint", textContent: " " + playerOf(r.c) + " wants to trade" })),
+          el("div", { className: "terms" }, "They give ", el("b", { textContent: words(d.get) }), " · You give ", el("b", { textContent: words(d.give) })),
+          after ? el("div", { className: "hint", textContent: "After this trade you'll have " + keys.map((k) => after[k] + " " + LABEL[k]).join(", ") + "." }) : null,
+          ...msgs.filter(([k]) => k !== "info").map(([k, t]) => el("div", { className: "msg " + k, textContent: (k === "bad" ? "✗ " : "⚠ ") + t }))),
+        el("div", { className: "acts" },
+          el("button", { className: "btn go", type: "button", textContent: "Accept", disabled: bad, onclick: () => acceptReq(r) }),
+          el("button", { className: "btn", type: "button", textContent: "Decline", onclick: () => declineReq(r) })));
+    })));
+}
+function acceptReq(r) {
+  if (reqChecks(r).some(([k]) => k === "bad")) { renderReqs(); toast("You can't do this trade right now.", true); return; }
+  const d = reqMine(r);
+  const it = { id: C.newId(), kind: "TRD", turn: r.turn, period: r.period, c: st.country, body: tradeBody(d), summary: tradeSummary(d), d, sent: null, fromReq: r.id };
+  st.plan.push(it);
+  const sent = liveUp() && sendLive([it]);
+  if (sent) markSentLive([it]);
+  r.ans = "ok"; answer(r); save(); delete $("sendHelp").dataset.keep; renderAll();
+  toast(sent ? "Accepted. Your half of the trade went to the dais ✓" : "Accepted and added to your plan. Press Send to the dais.");
+}
+function declineReq(r) { r.ans = "no"; answer(r); save(); renderReqs(); toast("Declined. " + nameOf(r.c) + " will see that."); }
 function retryLive() {
   if (!SunNet.upCount()) return;
   const waiting = thisTurn().filter((i) => i.via === "live" && !i.got && status(i) === "sent" && (i.tries || 0) < 12);

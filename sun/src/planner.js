@@ -19,7 +19,7 @@ const KEY = "sun-planner-v3";
 // Older Planners saved under "sun-planner-v2" ({ period, mine, board, country }): read that once if there's no v3 yet.
 let st; try { const raw = store.getItem(KEY) ?? store.getItem("sun-planner-v2"); st = raw ? C.readPlannerFile(raw) : {}; } catch { st = {}; }
 function settle() {
-  st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null;
+  st.period ??= "P2"; st.country ??= ""; st.board ??= null; st.plan ??= []; st.pins ??= {}; st.mine ??= null; st.treqs ??= [];
   if (st.board) for (const k of ["applied", "open", "rejected"]) st.board[k] = new Set(st.board[k] || []);
 }
 settle();
@@ -102,6 +102,7 @@ function loadCode(text, opts = {}) {
   const old = st.plan.filter((it) => it.turn < b.turn);
   const lost = old.filter((it) => !(prev && prev.turn === it.turn && prev.applied.has(it.id) && !prev.open.has(it.id)));
   st.plan = st.plan.filter((it) => it.turn >= b.turn);
+  st.treqs = st.treqs.filter((r) => r.period === st.period && r.turn >= b.turn); // requests from earlier turns can't be traded any more
   const changed = !prev || prev.turn !== b.turn || prev.phase !== b.phase;
   if (changed || !opts.live) st.mine = null; // the dais's numbers replace "my own records" changes
   if (b.map) st.map = b.map;
@@ -203,7 +204,7 @@ function renderPlan() {
       : s === "bad" ? el("div", { className: "hint", style: "color:var(--bad)", textContent: it.kind === "TRD" ? "No matching trade came in, or someone didn't have enough. Remove it and add it again if you still agree." : "The dais couldn't apply this, probably because the numbers changed. Remove it, check your resources, and add it again." }) : null;
     return el("li", { className: s === "done" ? "done" : s === "bad" ? "bad" : "" },
       el("div", { className: "k", textContent: KIND_NAME[it.kind] + (KIND_PHASE[it.kind] === "SPEND" && phase() !== "SPEND" ? " · applied in Spending" : "") }),
-      el("div", { className: "s", textContent: it.summary }), extra,
+      el("div", { className: "s", textContent: it.summary }), extra, reqNote(it, s),
       it.got && s === "sent" ? el("div", { className: "hint", textContent: "The dais received it ✓" }) : null,
       it.showQr ? el("div", { className: "qr", innerHTML: qrSvg(codeOf(it)) }) : null,
       el("div", { className: "x" }, el("span", { className: "tag " + cls, textContent: s === "sent" && it.got ? "Received · waiting for its phase" : label }),
@@ -215,6 +216,14 @@ function renderPlan() {
   $("sendBtn").disabled = !board() || (!fresh.length && !again.length) || phase() === "OVER";
   $("sendBtn").textContent = fresh.length ? "Send " + fresh.length + " action" + (fresh.length > 1 ? "s" : "") + " to the dais" + (live ? "" : " ▸") : again.length ? "Send again" : "Send to the dais";
   if (!$("sendHelp").dataset.keep) $("sendHelp").replaceChildren(fresh.length ? el("p", { className: "hint", textContent: live ? "Sends straight to the dais over " + live.name + "." : formLink() ? "The class Form opens with your plan filled in. Press Submit there." : "Your codes are copied. Paste them into the class Form and press Submit." }) : again.length ? el("p", { className: "hint", textContent: "Didn't press Submit in the Form? Send again. The dais never applies an action twice." }) : "");
+}
+// Trades sent as a live request: what the partner answered.
+function reqNote(it, s) {
+  if (it.kind !== "TRD" || !it.req) return null;
+  const who = nameOf(it.d.to);
+  if (it.ans?.ok) return el("div", { className: "hint", style: "color:var(--ok)", textContent: "Accepted by " + who + " ✓" });
+  if (it.ans) return el("div", { className: "hint", style: "color:var(--bad)", textContent: "Declined by " + who + ". Remove it if the trade is off." });
+  return s === "done" || s === "bad" ? null : el("div", { className: "hint", textContent: "Trade request sent to " + who + " · waiting for them to accept" });
 }
 function removeItem(it) {
   if ((status(it) === "sent" || status(it) === "partner") && !confirm("You already sent this. Remove it from your plan anyway? (If the dais applies it, it still counts.)")) return;
@@ -229,7 +238,7 @@ $("sendBtn").onclick = async () => {
   const live = SunLink.live();
   const help = $("sendHelp"); help.dataset.keep = "1";
   if (SunNet.upCount() && !live) {
-    if (sendLive(list)) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } save(); renderAll(); help.dataset.keep = "1"; help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent over the live link. It turns to Received when the dais has it." }), el("button", { className: "btn small", type: "button", textContent: "Use the Form instead", onclick: () => sendForm(list) })); return; }
+    if (sendLive(list)) { markSentLive(list); save(); renderAll(); help.dataset.keep = "1"; help.replaceChildren(el("div", { className: "msg ok", textContent: "Sent over the live link. It turns to Received when the dais has it." }), el("button", { className: "btn small", type: "button", textContent: "Use the Form instead", onclick: () => sendForm(list) })); return; }
   }
   sendForm(list);
 };
@@ -335,30 +344,46 @@ function renderOffering() {
 }
 
 // ---------- checks for the action being built ----------
+// The checks every action needs before anything else. Any message here means nothing can be added.
+function gate() {
+  const c = st.country, b = board();
+  if (!c) return [["bad", "Pick your country first."]];
+  if (!b) return [["bad", "Load this turn's code from Teams first (Ctrl+V anywhere)."]];
+  if (!b.countries[c]) return [["bad", "This turn code doesn't include " + nameOf(c) + ". Check your class and country."]];
+  if (b.phase === "OVER") return [["bad", "The game is over."]];
+  if (b.phase === "SETUP") return [["bad", "The game hasn't started. Wait for the turn 1 code."]];
+  return [];
+}
+const overMsgs = (msgs, o, pool, label) => { for (const [k, v] of Object.entries(o)) if (v > (pool[k] ?? 0)) msgs.push(["bad", "You'll only have " + Math.max(0, pool[k] ?? 0) + " " + LABEL[k] + (label || "") + "."]); };
+// One trade from my side: I give `give` to `to` and get `get`. Used for the Trade tab and for incoming requests.
+function tradeChecks(to, give, get, p) {
+  const msgs = [];
+  if (phase() === "SPEND") msgs.push(["bad", "Trading is over for this turn."]);
+  if (!to) msgs.push(["bad", "Pick who you're trading with."]);
+  if (!Object.keys(give).length && !Object.keys(get).length) msgs.push(["bad", "Enter what you give and what you get."]);
+  for (const k of TRADABLE) if (give[k] && get[k]) msgs.push(["bad", LABEL[k] + " is on both sides."]);
+  overMsgs(msgs, give, p.afterTrades, " after your other trades");
+  const theirs = countryNow(to)?.hold || {};
+  for (const [k, v] of Object.entries(get)) if (v > (theirs[k] || 0)) msgs.push(["warn", nameOf(to) + " only has " + (theirs[k] || 0) + " " + LABEL[k] + "."]);
+  if (to && !Object.keys(get).length) msgs.push(["warn", "You get nothing back. That's a gift."]);
+  return msgs;
+}
+const tradeBody = (d) => `to=${d.to};give=${fmt(d.give)};get=${fmt(d.get)}`;
+const tradeSummary = (d) => "Give " + nameOf(d.to) + " " + words(d.give) + " · get " + words(d.get);
 function build() {
   const c = st.country, b = board(), msgs = [], p = project();
   if (ui.tab === "WLD") return { none: true };
-  if (!c) return { msgs: [["bad", "Pick your country first."]] };
-  if (!b) return { msgs: [["bad", "Load this turn's code from Teams first (Ctrl+V anywhere)."]] };
-  if (!b.countries[c]) return { msgs: [["bad", "This turn code doesn't include " + nameOf(c) + ". Check your class and country."]] };
-  if (b.phase === "OVER") return { msgs: [["bad", "The game is over."]] };
-  if (b.phase === "SETUP") return { msgs: [["bad", "The game hasn't started. Wait for the turn 1 code."]] };
+  const g = gate(); if (g.length) return { msgs: g };
   const kind = ui.tab;
-  if (KIND_PHASE[kind] === "TRADE" && b.phase === "SPEND") msgs.push(["bad", "Trading is over for this turn."]);
-  const over = (o, pool, label) => { for (const [k, v] of Object.entries(o)) if (v > (pool[k] ?? 0)) msgs.push(["bad", "You'll only have " + Math.max(0, pool[k] ?? 0) + " " + LABEL[k] + (label || "") + "."]); };
+  const over = (o, pool, label) => overMsgs(msgs, o, pool, label);
   let body, summary, d;
   if (kind === "TRD") {
     const to = ui.to, give = amounts("trdGive"), get = amounts("trdGet");
-    if (!to) msgs.push(["bad", "Pick who you're trading with."]);
-    if (!Object.keys(give).length && !Object.keys(get).length) msgs.push(["bad", "Enter what you give and what you get."]);
-    for (const k of TRADABLE) if (give[k] && get[k]) msgs.push(["bad", LABEL[k] + " is on both sides."]);
-    over(give, p.afterTrades, " after your other trades");
-    const theirs = countryNow(to)?.hold || {};
-    for (const [k, v] of Object.entries(get)) if (v > (theirs[k] || 0)) msgs.push(["warn", nameOf(to) + " only has " + (theirs[k] || 0) + " " + LABEL[k] + "."]);
-    if (to && !Object.keys(get).length) msgs.push(["warn", "You get nothing back. That's a gift."]);
-    body = `to=${to};give=${fmt(give)};get=${fmt(get)}`; d = { to, give, get };
-    summary = "Give " + nameOf(to) + " " + words(give) + " · get " + words(get);
-    $("trdMirror").replaceChildren(...(to ? [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) })] : []));
+    msgs.push(...tradeChecks(to, give, get, p));
+    d = { to, give, get }; body = tradeBody(d); summary = tradeSummary(d);
+    const mirror = el("div", { textContent: "Trading with " + nameOf(c) + " · give " + words(get) + " · get " + words(give) });
+    $("trdMirror").replaceChildren(...(!to ? [] : liveUp() ? [el("b", { textContent: "This sends a trade request to " + playerOf(to) + " (" + nameOf(to) + ")." }), el("div", { textContent: "They press Accept on their Planner. If it doesn't show up for them, they add it by hand:" }), mirror]
+      : [el("b", { textContent: "Tell " + playerOf(to) + " (" + nameOf(to) + ") to add:" }), mirror]));
   } else if (kind === "UPG") {
     const k = ui.eng, from = p.l[k], to = from + ui.by, cost = upgCost(from, to), [a, bb] = ENGINES[k];
     const pa = n($("upg" + a)?.value), pb = n($("upg" + bb)?.value);
@@ -397,20 +422,23 @@ function refresh() {
   if (r.none) return r;
   $("checks").replaceChildren(...r.msgs.map(([k, t]) => el("div", { className: "msg " + k, textContent: (k === "bad" ? "✗ " : k === "warn" ? "⚠ " : "") + t })));
   $("addBtn").disabled = r.msgs.some(([k]) => k === "bad");
+  $("addBtn").textContent = r.kind === "TRD" && ui.to && liveUp() ? "Send trade request to " + nameOf(ui.to) : "Add to my plan";
   $("addHint").textContent = $("addBtn").disabled ? "" : r.summary;
   return r;
 }
 $("addBtn").onclick = () => {
   const r = refresh(); if ($("addBtn").disabled) return;
   const id = C.newId();
-  st.plan.push({ id, kind: r.kind, turn: turn(), period: st.period, c: st.country, body: r.body, summary: r.summary, d: r.d, sent: null });
+  const it = { id, kind: r.kind, turn: turn(), period: st.period, c: st.country, body: r.body, summary: r.summary, d: r.d, sent: null };
+  st.plan.push(it);
+  const asked = r.kind === "TRD" && liveUp() && requestTrade(it);
   save();
   if (r.kind === "TRD") { clearAmounts("trdGive"); clearAmounts("trdGet"); ui.to = ""; }
   if (r.kind === "DIR") { clearAmounts("dirGive"); $("dirSay").value = ""; ui.dirWith.clear(); }
   if (r.kind === "OFR") clearAmounts("ofrGive");
   if (r.kind === "UPG") autoPay = true;
   delete $("sendHelp").dataset.keep;
-  renderAll(); toast("Added to your plan. Press Send when you're ready.");
+  renderAll(); toast(asked ? "Trade request sent to " + nameOf(it.d.to) + ". Your half went to the dais too." : "Added to your plan. Press Send when you're ready.");
 };
 document.querySelector("main").addEventListener("input", (e) => { if (e.target.closest("#pane-UPG")) autoPay = false; refresh(); if (e.target.closest("#pane-TRD")) {} });
 
@@ -469,7 +497,7 @@ function crisisPopup(until) {
     el("button", { className: "btn primary", type: "button", textContent: "OK", onclick: () => box.remove() })));
   document.body.append(box);
 }
-function renderAll() { renderTop(); renderMe(); renderHold(); renderPlan(); renderPane(); refresh(); renderLive(); renderSay(); }
+function renderAll() { renderTop(); renderMe(); renderHold(); renderPlan(); renderPane(); refresh(); renderLive(); renderSay(); renderReqs(); }
 let holdT; function renderHoldSoon() { clearTimeout(holdT); holdT = setTimeout(() => { renderTop(); renderPlan(); renderPane(); refresh(); }, 250); }
 
 
@@ -493,11 +521,12 @@ $("editMine").onchange = () => {
 const liveState = { status: [], helloT: null, retryT: null };
 function liveStart() {
   if (!st.room) return;
-  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
+  SunNet.start({ room: st.room, onMessage: liveMsg, onStatus: (x) => { const wasUp = liveState.status.some((y) => y.state === "up"); liveState.status = x; renderLive(); refresh(); if (!wasUp && x.some((y) => y.state === "up")) hello(); } });
   clearInterval(liveState.helloT); liveState.helloT = setInterval(() => { if (!board() || Date.now() - (liveState.lastState || 0) > 60000) hello(); }, 30000);
   clearInterval(liveState.retryT); liveState.retryT = setInterval(retryLive, 10000);
+  clearInterval(liveState.reqT); liveState.reqT = setInterval(resendReqs, 20000);
 }
-function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); }
+function hello() { SunNet.send({ t: "hello", c: st.country, p: st.period }); resendReqs(); }
 function liveMsg(m) {
   if (m.t === "state" && typeof m.code === "string") {
     liveState.lastState = Date.now();
@@ -508,12 +537,90 @@ function liveMsg(m) {
   } else if (m.t === "got" && Array.isArray(m.ids)) {
     let hit = false; for (const it of st.plan) if (m.ids.includes(it.id) && !it.got) { it.got = true; hit = true; }
     if (hit) { save(); renderPlan(); }
-  }
+  } else if (m.t === "treq") gotReq(m);
+  else if (m.t === "tans") gotAns(m);
 }
 function sendLive(list) {
   const codes = list.map((i) => codeOf(i)).join(" ");
   return SunNet.send({ t: "act", c: st.country, codes }) > 0;
 }
+const liveUp = () => !!(st.room && SunNet.upCount());
+function markSentLive(list) { for (const i of list) { i.sent = new Date().toISOString(); i.via = "live"; i.tries = 1; } }
+
+// ---------- trade requests (live link only) ----------
+// With the live link up, a trade goes out as a request: my own half goes to the dais right away, and the partner's
+// Planner shows it with Accept and Decline. Accept adds the mirrored trade to their plan and sends it to the dais,
+// so the dais has both halves. Anyone with the class key could send a fake request, but accepting only makes the
+// receiver's own half: the trade completes only if the real requester's (PIN-signed) code reaches the dais too.
+// SunNet stamps its own `from` (the sender's link id) on every message, so the countries travel as c (sender) and to.
+const reqMsg = (it) => ({ t: "treq", id: it.id, c: it.c, to: it.d.to, period: it.period, turn: it.turn, give: it.d.give, get: it.d.get });
+function requestTrade(it) {
+  if (!it.sent && sendLive([it])) markSentLive([it]);
+  it.req = { at: new Date().toISOString() };
+  return SunNet.send(reqMsg(it)) > 0;
+}
+function resendReqs() {
+  if (!SunNet.upCount()) return;
+  for (const it of thisTurn()) if (it.kind === "TRD" && it.req && !it.ans && pending(it)) SunNet.send(reqMsg(it));
+}
+const amountsOk = (o) => o && typeof o === "object" && !Array.isArray(o) && Object.entries(o).every(([k, v]) => TRADABLE.includes(k) && Number.isInteger(v) && v > 0);
+const answer = (r) => SunNet.send({ t: "tans", id: r.id, ok: r.ans === "ok", c: r.to, to: r.c });
+function gotReq(m) {
+  if (typeof m.id !== "string" || !/^[A-Z0-9]{4,12}$/.test(m.id) || !st.country || m.c === st.country || m.to !== st.country) return;
+  if (m.period !== st.period || !cfg().countries[m.c] || !Number.isInteger(m.turn) || m.turn < turn()) return;
+  if (!amountsOk(m.give) || !amountsOk(m.get)) return;
+  const had = st.treqs.find((r) => r.id === m.id);
+  if (had) { if (had.ans && had.c === m.c) answer(had); return; } // they missed my answer: say it again
+  st.treqs.push({ id: m.id, c: m.c, to: m.to, period: m.period, turn: m.turn, give: { ...m.give }, get: { ...m.get }, at: new Date().toISOString() });
+  save(); renderReqs();
+  if (m.turn === turn()) toast(nameOf(m.c) + " sent you a trade request.");
+}
+function gotAns(m) {
+  if (m.to !== st.country || typeof m.id !== "string") return;
+  const it = st.plan.find((x) => x.id === m.id && x.kind === "TRD" && x.c === st.country && x.d.to === m.c);
+  if (!it || it.ans) return;
+  it.ans = { ok: !!m.ok, at: new Date().toISOString() }; save(); renderPlan();
+  toast(nameOf(m.c) + (m.ok ? " accepted your trade ✓" : " declined your trade."), !m.ok);
+}
+const openReqs = () => (board() ? st.treqs.filter((r) => !r.ans && r.to === st.country && r.period === st.period && r.turn === turn()) : []);
+// The request from my side: I give what they get, and get what they give.
+const reqMine = (r) => ({ to: r.c, give: { ...r.get }, get: { ...r.give } });
+function reqChecks(r) { const g = gate(); return g.length ? g : tradeChecks(r.c, reqMine(r).give, reqMine(r).get, project()); }
+function renderReqs() {
+  const list = openReqs(), box = $("treqBox");
+  box.hidden = !list.length;
+  if (!list.length) { box.replaceChildren(); return; }
+  const p = project();
+  box.replaceChildren(el("section", { className: "card treqs" },
+    el("h2", {}, "Incoming trade requests ", el("span", { className: "hint", textContent: "Only accept trades you agreed on out loud." })),
+    ...list.map((r) => {
+      const d = reqMine(r), msgs = reqChecks(r), bad = msgs.some(([k]) => k === "bad");
+      const after = p ? { ...p.afterTrades } : null;
+      if (after) { for (const [k, v] of Object.entries(d.give)) after[k] -= v; for (const [k, v] of Object.entries(d.get)) after[k] += v; }
+      const keys = TRADABLE.filter((k) => d.give[k] || d.get[k]);
+      return el("div", { className: "treq" },
+        C.flagEl(r.c),
+        el("div", { className: "grow" },
+          el("div", {}, el("b", { textContent: nameOf(r.c) }), el("span", { className: "hint", textContent: " " + playerOf(r.c) + " wants to trade" })),
+          el("div", { className: "terms" }, "They give ", el("b", { textContent: words(d.get) }), " · You give ", el("b", { textContent: words(d.give) })),
+          after ? el("div", { className: "hint", textContent: "After this trade you'll have " + keys.map((k) => after[k] + " " + LABEL[k]).join(", ") + "." }) : null,
+          ...msgs.filter(([k]) => k !== "info").map(([k, t]) => el("div", { className: "msg " + k, textContent: (k === "bad" ? "✗ " : "⚠ ") + t }))),
+        el("div", { className: "acts" },
+          el("button", { className: "btn go", type: "button", textContent: "Accept", disabled: bad, onclick: () => acceptReq(r) }),
+          el("button", { className: "btn", type: "button", textContent: "Decline", onclick: () => declineReq(r) })));
+    })));
+}
+function acceptReq(r) {
+  if (reqChecks(r).some(([k]) => k === "bad")) { renderReqs(); toast("You can't do this trade right now.", true); return; }
+  const d = reqMine(r);
+  const it = { id: C.newId(), kind: "TRD", turn: r.turn, period: r.period, c: st.country, body: tradeBody(d), summary: tradeSummary(d), d, sent: null, fromReq: r.id };
+  st.plan.push(it);
+  const sent = liveUp() && sendLive([it]);
+  if (sent) markSentLive([it]);
+  r.ans = "ok"; answer(r); save(); delete $("sendHelp").dataset.keep; renderAll();
+  toast(sent ? "Accepted. Your half of the trade went to the dais ✓" : "Accepted and added to your plan. Press Send to the dais.");
+}
+function declineReq(r) { r.ans = "no"; answer(r); save(); renderReqs(); toast("Declined. " + nameOf(r.c) + " will see that."); }
 function retryLive() {
   if (!SunNet.upCount()) return;
   const waiting = thisTurn().filter((i) => i.via === "live" && !i.got && status(i) === "sent" && (i.tries || 0) < 12);
