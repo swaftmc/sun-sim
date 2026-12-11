@@ -64,6 +64,65 @@ threw = false; try { C.parseState(jc.replace('"ghg":', '"ghg":1')); } catch { th
 ok(!C.parseState(JSON.stringify({ ...jo, k: undefined })).checked, "JSON without k still loads, unchecked");
 console.log("     turn code length, 34 countries, P2 turn 1: JSON " + C.stateCode(g.stateCode(st)).length + " vs SUN2 " + C.stateCode(g.stateCode(st), {}, { format: "SUN2" }).length + " vs SUN1 " + C.stateCode(g.stateCode(st), {}, { format: "SUN1" }).length + "; with extras " + sun2.length + " vs " + sun1.length);
 
+// map military (Dec 11): bases, unit types, starting troops, mercenaries
+for (const [f, v] of [["provinces-data.js", "SUN_PROVINCES"], ["cities-data.js", "SUN_CITIES"], ["mil-geo-data.js", "SUN_MIL_GEO"]]) globalThis[v] = Function(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8") + ";return " + v)();
+require("../src/map.js");
+{
+  const adv = (n) => Array.from({ length: n }, (_, i) => ({ type: "advance", id: "a" + i }));
+  // old games: no starting troops, deploy works without bases, replay unchanged
+  const og = E.create(D.P2), oldEvents = [...adv(3), { type: "deploy", id: "d1", c: "USA", prov: "USA-1", n: 3 }, { type: "move", id: "m1", unit: "u1", to: "USA-7" }];
+  const os = og.replay(oldEvents); ok(!os.broken.length && os.state.units.length === 1 && os.state.units[0].prov === "USA-7" && os.state.bases.length === 0 && !os.state.milOn, "old game replays the same (no bases, free deploy and move)");
+  const ost = og.replay([...oldEvents, { type: "startTroops", id: "s1" }]).state;
+  ok(ost.milOn && ost.bases.length === 34 && ost.units.filter((u) => u.c === "USA").reduce((t, u) => t + u.n, 0) === 5, "Place starting troops on an old game: capitals get army bases, USA tops up to 5 infantry");
+  // new games
+  const ng = E.create({ ...D.P2, settings: { startTroops: true } }), s0 = ng.replay([]).state;
+  const sumOf = (st, c) => st.units.filter((u) => u.c === c && !u.merc).reduce((t, u) => t + u.n, 0);
+  ok(s0.bases.length === 34 && s0.bases.every((b) => b.kind === "army" && b.lv === 1) && sumOf(s0, "USA") === 5 && sumOf(s0, "CHN") === Math.min(16, s0.countries.CHN.hold.D) && sumOf(s0, "FSM") === Math.min(2, s0.countries.FSM.hold.D), "new game: army base in every capital, infantry from population (USA 5; CHN 16 and FSM 2, capped by their Military)");
+  ok(s0.units.filter((u) => u.c === "CHN").length > 1 && s0.units.some((u) => u.c === "USA" && u.prov === "USA-7"), "starting infantry spread in battalions, capital first");
+  let ev = [...adv(3), ...["USA", "MEX"].map((c) => ({ type: "adjust", id: "g" + c, c, delta: { G: 20, E: 20, T: 20 }, reason: "test" }))], id = 0; const go = (e) => { ev.push({ id: "x" + (++id), ...e }); return ng.replay(ev); };
+  let r = go({ type: "deploy", c: "USA", prov: "USA-1", n: 1 }); ok(r.broken.length === 1, "new game: deploy without a base is refused"); ev.pop();
+  r = go({ type: "mobilize", c: "USA", city: "Washington", unitType: "tank", n: 1 }); ok(r.broken.length === 1, "tanks need a level 2 army base"); ev.pop();
+  const g0 = ng.replay(ev).state.countries.USA.hold.G;
+  r = go({ type: "upgradeBase", c: "USA", city: "Washington", kind: "army" }); ok(!r.broken.length && r.state.bases.find((b) => b.city === "Washington").lv === 2 && r.state.countries.USA.hold.G === g0 - 3, "upgrade army base to level 2 (costs 3 goods, 2 energy, 1 tech)");
+  r = go({ type: "mobilize", c: "USA", city: "Washington", unitType: "tank", n: 2 }); const tank = r.state.units.find((u) => u.type === "tank");
+  ok(!r.broken.length && tank && tank.prov === "USA-7" && tank.n === 2, "mobilize 2 tanks at Washington");
+  r = go({ type: "mobilize", c: "USA", city: "Washington", unitType: "inf", n: 5 }); ok(r.broken.length === 1, "a level 2 base mobilizes at most 6 a turn"); ev.pop();
+  r = go({ type: "buildBase", c: "USA", city: "Chicago", kind: "naval" }); ok(r.broken.length === 1, "no naval base inland (Chicago)"); ev.pop();
+  r = go({ type: "buildBase", c: "USA", city: "New York", kind: "naval" }); ok(!r.broken.length, "naval base in New York");
+  r = go({ type: "mobilize", c: "USA", city: "New York", unitType: "ship", n: 2 }); const ship = r.state.units.find((u) => u.type === "ship"); ok(ship && ship.prov === "USA-9", "mobilize 2 warships in New York");
+  r = go({ type: "mobilize", c: "USA", city: "New York", unitType: "sub", n: 1 }); ok(r.broken.length === 1, "submarines need a level 2 naval base"); ev.pop();
+  r = go({ type: "move", unit: ship.id, to: "USA-6" }); ok(r.broken.length === 1, "ships can't go inland"); ev.pop();
+  r = go({ type: "move", unit: ship.id, to: "GBR-3" }); ok(r.broken.length === 1, "warships can't cross the Atlantic in one move (190 by sea, range 150)"); ev.pop();
+  r = go({ type: "move", unit: ship.id, to: "USA-7" }); ok(!r.broken.length && r.state.units.find((u) => u.id === ship.id).prov === "USA-7", "warships sail along the coast");
+  r = go({ type: "move", unit: tank.id, to: "MEX-2" }); ok(r.broken.length === 1, "tanks move 2 provinces through held ones only"); ev.pop();
+  // mercenaries
+  r = go({ type: "hireMerc", c: "USA", outpost: "M12", n: 2 }); ok(r.broken.length === 1, "USA can't hire in Amazonas without holding it or a province next to it"); ev.pop();
+  r = go({ type: "hireMerc", c: "MEX", outpost: "M11", n: 3 }); const merc = r.state.units.find((u) => u.merc);
+  ok(!r.broken.length && merc && merc.prov === "MEX-1" && merc.until === 3 && r.state.countries.MEX.hold.D === ng.replay(ev.slice(0, -1)).state.countries.MEX.hold.D, "Mexico hires 3 mercs in Sonora (not taken from Military)");
+  const mexOn = sumOf(r.state, "MEX"), mexD = r.state.countries.MEX.hold.D;
+  r = go({ type: "hireMerc", c: "MEX", outpost: "M11", n: 2 }); ok(r.broken.length === 1, "an outpost offers 4 a turn"); ev.pop();
+  ok(mexOn <= mexD, "mercs don't count against the Military cap");
+  const mapStr = ng.milOf(r.state); ok(/MEX-1:3\*3/.test(mapStr.u) && /~tank/.test(mapStr.u) && mapStr.b.includes("Washington:army2") && mapStr.b.includes("New York:naval1"), "turn code carries unit types, mercs and bases");
+  const parsed = SunMap.units(mapStr); ok(parsed.some((u) => u.merc && u.until === 3 && u.c === "MEX") && parsed.some((u) => u.type === "ship" && u.c === "USA") && SunMap.units({ u: "USA-3:4,RUS-1:2@USA" }).length === 2, "SunMap.units reads the new and old strings");
+  ok(SunMap.bases(mapStr).some((b) => b.city === "New York" && b.kind === "naval" && b.lv === 1), "SunMap.bases reads bases");
+  // upkeep at the start of the next turn: 3 mercs → 2 goods
+  const gBefore = r.state.countries.MEX.hold.G;
+  const t2 = ng.replay([...ev, { type: "advance", id: "n1" }]).state, mexLv = t2.countries.MEX;
+  ok(t2.units.some((u) => u.merc && u.c === "MEX") && mexLv.hold.G === gBefore + mexLv.levels.G - 2, "merc upkeep paid at the start of turn 2 (2 goods for 3)");
+  const t4 = ng.replay([...ev, ...adv(9).map((e, i) => ({ ...e, id: "n" + i }))]).state;
+  ok(t4.turn >= 4 && !t4.units.some((u) => u.merc), "mercs leave after their contract");
+  const pricey = E.create({ ...D.P2, settings: { startTroops: true, mil: { merc: { upkeep: { G: 99 } } } } }); // settings.mil tunes the table
+  const broke = pricey.replay([...ev, { type: "advance", id: "n1" }]).state;
+  ok(pricey.mil.rules.merc.upkeep.G === 99 && pricey.mil.rules.merc.cost.E === 1 && !broke.units.some((u) => u.merc) && broke.notes.some((t) => /couldn't pay its mercenaries/.test(t)), "unpaid mercs leave with a note (upkeep raised through settings.mil)");
+  // attack: tanks take a province; bases change hands with it
+  const ae = [...ev, { type: "setOwner", id: "o1", prov: "MEX-2", c: "MEX" }];
+  const usaProvNextToMex = SUN_PROVINCES.provinces.find((p) => p.c === "USA" && p.n.includes("MEX-2"));
+  const at = ng.replay([...ae, { type: "move", id: "mv", unit: tank.id, to: usaProvNextToMex.id, override: true }, { type: "attack", id: "k1", attacker: "USA", defender: "MEX", committed: 2, attackerLoss: 0, defenderLoss: 0, attackerWins: true, units: [tank.id], toProv: "MEX-2" }]);
+  ok(!at.broken.length && at.state.provOwner["MEX-2"] === "USA" && at.state.units.find((u) => u.id === tank.id).prov === "MEX-2", "tanks win and take the province");
+  const capWin = ng.replay([...ev, { type: "setOwner", id: "o2", prov: "USA-7", c: "CUB" }]).state;
+  ok(ng.mil.baseOwner(capWin, capWin.bases.find((b) => b.city === "Washington")) === "CUB", "a base changes hands with its province");
+}
+
 // action codes as JSON
 ok(C.readActionsJson(C.actionsJson([code, dir])).length === 2 && C.readActionsJson("SUN1|X") === null, "action codes JSON");
 

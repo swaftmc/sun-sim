@@ -181,8 +181,33 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 .sunmap .unit.sel rect { stroke:#ff3b3b; stroke-width:1.6; }
 .sunmap .unit.click { cursor:pointer; }
 .sunmap .unit.foe rect { fill:#7a1d1d; }
+.sunmap .unit .ico { fill:#fff; pointer-events:none; }
+.sunmap .unit.merc rect { fill:#5a4300; stroke:#ffd23f; stroke-dasharray:2 1.2; }
+.sunmap .unit.merc text { fill:#ffe680; }
+.sunmap .base circle { stroke:#fff; stroke-width:.45; }
+.sunmap .base.army > g > circle:first-child { fill:#6b4f2a; }
+.sunmap .base.air > g > circle:first-child { fill:#2b5fa8; }
+.sunmap .base.naval > g > circle:first-child { fill:#123a63; }
+.sunmap .base .ico { fill:#fff; }
+.sunmap .base .pip { fill:#ffd23f; stroke:#1d1a14; stroke-width:.25; }
+.sunmap .base.click, .sunmap .outpost.click, .sunmap .city.click { cursor:pointer; }
+.sunmap .city.click:hover .blk, .sunmap .city.sel .blk { fill:#ffd23f; }
+.sunmap .city.sel .urb { stroke:#ff3b3b; stroke-width:.9; }
+.sunmap .outpost circle { fill:#e0b000; stroke:#4a3600; stroke-width:.5; }
+.sunmap .outpost text { font:800 4.6px system-ui, sans-serif; fill:#3b2a00; text-anchor:middle; pointer-events:none; }
+.sunmap .outpost.sel circle { stroke:#ff3b3b; stroke-width:1; }
 .sunmap .units.agg { display:none; }
 .sunmap.far .units.agg { display:inline; pointer-events:none; }
 .sunmap.far .units:not(.agg) { display:none; }
 .sunmap.far .provs.click ~ .units:not(.agg) { display:inline; } /* troop editing keeps battalions visible */
 .sunmap.far .provs.click ~ .units.agg { display:none; }
+
+/* map military (Dec 11): bases, mobilizing, mercenaries, rules table */
+.milrules { margin-top:10px; }
+.milrules summary { cursor:pointer; font-weight:600; }
+.miltbl { font-size:12px; margin:6px 0; }
+.miltbl th, .miltbl td { padding:2px 6px; text-align:left; }
+.basehead { gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+.mobrow { gap:6px; align-items:center; margin:4px 0 0 10px; }
+.mapgrid #mapSide button.sm { padding:4px 10px; font-size:13px; }
+.mobrow + .basehead { border-top:1px solid #0001; padding-top:8px; }
