@@ -333,6 +333,7 @@ function renderStatus(st) {
 // must come from that country's saved email. Rows from anyone else are held back for the dais to look at.
 const EMAIL_RE = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const emails = () => game.config.emails || {};
+const formEmailToo = () => game.config.formEmailToo !== false; // R3, default on: Form rows need the student's own email, PIN or not
 function emailCheck(line, c) {
   const want = (emails()[c] || "").toLowerCase();
   if (!want) return { ok: true, checked: false };
@@ -350,8 +351,10 @@ function matchCountry(label) {
 function renderEmails() {
   const E = emails(), missing = sorted().filter((c) => !E[c]);
   $("emailList").replaceChildren(el("table", {}, ...sorted().map((c) => el("tr", {}, el("td", { className: "l", textContent: cname(c) }), el("td", { className: "l", textContent: game.config.countries[c].player || "" }), el("td", { className: "l", textContent: E[c] || "– not set (not checked)" })))));
+  $("formEmailToo").checked = formEmailToo();
   $("emailNote").textContent = Object.keys(E).length ? (missing.length ? missing.length + " countries have no email yet, so their rows aren't checked." : "Every country has an email. All Form rows are checked.") : "No emails saved yet. Form rows aren't checked.";
 }
+$("formEmailToo").onchange = () => { game.config.formEmailToo = $("formEmailToo").checked; save(); if (autoApply()) applyReady(); render(); };
 $("emailSave").onclick = () => {
   const E = { ...emails() }, bad = [];
   for (const line of $("emailIn").value.split(/\r?\n/)) {
@@ -391,7 +394,7 @@ function emailCheckList(found, c) {
   return { ok: false, why: "sent from " + found[0] + (owner ? " (" + cname(owner[0]) + "'s student)" : "") + ", but " + cname(c) + "'s student is " + want + "." };
 }
 function inboxView() {
-  if (ivCache.view === view && ivCache.n === inbox().length && ivCache.emails === JSON.stringify(emails()) + JSON.stringify(game.config.pins || 0)) return ivCache.rows;
+  if (ivCache.view === view && ivCache.n === inbox().length && ivCache.emails === JSON.stringify(emails()) + JSON.stringify(game.config.pins || 0) + formEmailToo()) return ivCache.rows;
   const st = view.state; let trial = JSON.parse(JSON.stringify(st));
   const rows = inbox().map((x) => {
     const r = { ...x };
@@ -411,15 +414,17 @@ function inboxView() {
     const need = PHASE_ORDER.indexOf(SunEngine.SLIP_PHASE[slip.kind]), now = PHASE_ORDER.indexOf(st.phase);
     if (now < need) { r.status = "waiting"; r.error = "Applies in " + PHASE_LABEL[SunEngine.SLIP_PHASE[slip.kind]].split(" (")[0] + "."; return r; }
     if (now > need) { r.status = "late"; r.error = (slip.kind === "TRD" ? "Trading" : PHASE_LABEL[SunEngine.SLIP_PHASE[slip.kind]]) + " is over for this turn."; return r; }
-    const chk = slip.signed ? { ok: true, checked: true } : x.live && pinsOn() ? { ok: false, why: "sent live without " + cname(slip.c) + "'s PIN." } : emailCheckList(x.emails || [], slip.c);
-    if (!chk.ok) { r.status = "fake"; r.error = chk.why; return r; }
+    // R3: a Form row carries the sender's sign-in email, so it must match even when the code is PIN-signed.
+    const formRow = !x.live && (x.emails || []).length > 0, bothOn = formEmailToo() && formRow && emails()[slip.c];
+    const chk = bothOn ? emailCheckList(x.emails, slip.c) : slip.signed ? { ok: true, checked: true } : x.live && pinsOn() ? { ok: false, why: "sent live without " + cname(slip.c) + "'s PIN." } : emailCheckList(x.emails || [], slip.c);
+    if (!chk.ok) { r.status = "fake"; r.error = bothOn ? "Came from someone else's email: " + chk.why : chk.why; return r; }
     r.checked = chk.checked;
     const before = JSON.stringify(trial);
     try { engine.apply(trial, { ...r.ev, id: "trial" }); r.status = "ready"; }
     catch (e) { trial = JSON.parse(before); r.status = "error"; r.error = e.message; }
     return r;
   });
-  ivCache = { view, n: inbox().length, emails: JSON.stringify(emails()) + JSON.stringify(game.config.pins || 0), rows };
+  ivCache = { view, n: inbox().length, emails: JSON.stringify(emails()) + JSON.stringify(game.config.pins || 0) + formEmailToo(), rows };
   return rows;
 }
 function applyReady() {

@@ -236,6 +236,8 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <p class="hint">Stops students sending codes for another country. With <b>Record name</b> on in the Form, paste one line per country here: the country, its ISO code or the student's name, and their school email, for example <code>United States, aden@school.org</code>. Rows sent from a different login are held back and flagged.</p>
           <textarea id="emailIn" rows="5" placeholder="United States, student@school.org"></textarea>
           <div class="row"><button class="go" id="emailSave" type="button">Save emails</button> <span class="hint" id="emailNote"></span></div>
+          <div class="row"><label><input type="checkbox" id="formEmailToo"> Form codes need the student's own email too</label></div>
+          <p class="hint">On: a Form row only counts when it came from that country's saved email, whatever else the code carries. Countries with no saved email aren't checked.</p>
           <div id="emailList"></div>
         </div>
         <div class="box">
