@@ -69,4 +69,36 @@ ok(pf.app === "sun-planner" && pf.v === 3 && p3.plan[0].id === "X" && !("app" in
 threw = false; try { C.readPlannerFile(C.gameFile(oldGame)); } catch { threw = true; } ok(threw, "dais file refused by the Planner");
 ok(C.formUrl("https://forms.office.com/Pages/ResponsePage.aspx?id=AB&r1a2=CODE", "SUN1|X") === "https://forms.office.com/Pages/ResponsePage.aspx?id=AB&r1a2=SUN1%7CX", "pre-filled Form link");
 ok(C.formUrl("https://forms.office.com/x?id=AB&r1=%22CODE%22", "A B") === "https://forms.office.com/x?id=AB&r1=%22A%20B%22", "pre-filled link with quotes");
+
+// demography (demog.js + engine "policy" event)
+const Dm = require("../src/demog.js");
+for (const per of ["P2", "P3"]) ok(Object.keys(D[per].countries).every((c) => Dm.BASE[c]), "baseline demographics for every " + per + " country");
+const s0 = Dm.start("JPN", D.P2.countries.JPN.facts), pj = Dm.project("JPN", s0, 9);
+ok(pj.length === 10 && pj[9].pop < s0.pop && pj[9].old / pj[9].pop > s0.old / s0.pop, "Japan shrinks and ages over 9 years");
+const ng0 = Dm.start("NGA", D.P2.countries.NGA.facts), ngp = Dm.project("NGA", ng0, 1)[1];
+ok(Math.abs((ngp.pop / ng0.pop - 1) * 100 - Dm.base("NGA").growth) < 0.05, "baseline year matches the growth rate");
+const bb = Dm.project("JPN", s0, 9, ["baby-bonus"])[9], oc = Dm.project("JPN", s0, 9, ["one-child"])[9], oi = Dm.project("JPN", s0, 1, ["open-imm"])[1];
+ok(bb.pop > pj[9].pop && oc.pop < pj[9].pop && Math.abs(bb.wa - pj[9].wa) / pj[9].wa < 0.01, "fertility policies change population, barely working age within 9 years");
+ok(oi.wa - Dm.project("JPN", s0, 1)[1].wa > 0.4, "immigration adds working-age people right away");
+ok(JSON.stringify(Dm.unpack(Dm.pack({ pop: 1.234, wa: 1, old: 0.2, policies: ["health"] }))) === JSON.stringify({ pop: 1.23, wa: 1, old: 0.2, policies: ["health"] }), "demog pack round trip");
+const off = E.create({ ...D.P2, settings: { demography: false } }), on = E.create(D.P2);
+const evs = [{ type: "advance", id: "1" }, { type: "advance", id: "2" }, { type: "advance", id: "3" }];
+ok(on.stateCode(on.replay(evs).state) === off.stateCode(off.replay(evs).state) && on.demogOf(on.replay(evs).state) === null, "turn 1: demography changes nothing yet");
+ok(off.replay(evs).state.demog === undefined && off.demogOf(off.replay(evs).state) === null, "demography off: no demog state");
+const pev = [...evs, { type: "policy", id: "p1", c: "JPN", policy: "baby-bonus", on: true }, { type: "policy", id: "p2", c: "JPN", policy: "one-child", on: true }];
+const ps = on.replay(pev); ok(!ps.broken.length && ps.state.demog.JPN.policies.join() === "one-child", "policy event: conflicting policy is replaced");
+const yr = [...pev, { type: "policy", id: "p3", c: "DEU", policy: "open-imm", on: true }, { type: "advance", id: "4" }];
+const y2 = on.replay(yr).state, y2b = on.replay([...evs, { type: "advance", id: "4" }]).state;
+ok(y2.turn === 2 && y2.demog.JPN.pop < y2b.demog.JPN.pop && y2.demog.DEU.wa > y2b.demog.DEU.wa, "a new turn ages everyone one year with policies");
+ok(y2.countries.USA.popTok === Math.round(34 * y2.demog.USA.pop / Dm.start("USA", D.P2.countries.USA.facts).pop), "population tokens follow the population");
+ok(y2.countries.DEU.hold.F === y2b.countries.DEU.hold.F - 2 && y2.demog.DEU.policies.join() === "open-imm", "policy cost taken when adopted and at the new turn");
+ok(on.replay([...evs, { type: "adjust", id: "z", c: "USA", delta: { F: -on.replay(evs).state.countries.USA.hold.F }, reason: "t" }, { type: "policy", id: "p5", c: "USA", policy: "open-imm", on: true }]).broken.length === 1, "can't adopt a policy without paying");
+const ind = on.replay([...evs, { type: "policy", id: "p6", c: "GBR", policy: "health", on: true }]).state;
+const broke = on.replay([...evs, { type: "policy", id: "p6", c: "GBR", policy: "health", on: true }, { type: "adjust", id: "z", c: "GBR", delta: { T: -ind.countries.GBR.hold.T }, levels: { T: 1 }, reason: "test" }, { type: "crisis", id: "zc", c: "GBR" }, { type: "advance", id: "5" }]).state;
+ok(broke.demog.GBR.policies.length === 0 && broke.notes.some((t) => /lapsed/.test(t)), "unpaid policy lapses");
+const dc = on.demogOf(y2), tc2 = C.stateCode(on.stateCode(y2), { demog: dc }), tc1 = C.stateCode(on.stateCode(y2), { demog: dc }, { format: "SUN1" });
+ok(C.parseState(tc2).demog.JPN[3] === "one-child" && C.parseState(tc1).demog.DEU[0] === dc.DEU[0] && C.parseState(oldCode).demog === null, "demog in the turn code (SUN2, SUN1, old codes)");
+const imp = on.replay([{ type: "importState", id: "i", turn: 3, phase: "NEWS", countries: {}, demog: dc }]).state;
+ok(imp.demog.JPN.policies[0] === "one-child" && imp.countries.CHN.popTok === y2.countries.CHN.popTok, "start from a turn code keeps demography");
+console.log("     turn code with demography, turn 2: SUN2 " + tc2.length);
 console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);

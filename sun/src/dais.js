@@ -12,6 +12,7 @@ const SETTING_INFO = {
   crisisCycles: ["Turns a crisis lasts after the turn it starts (then the country pulls out on its own)", "Tillotson, Dec 10"],
   crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
   landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
+  demography: ["Demography: populations change each turn; population policies (Demographics tab)", "Dec 11 rule addition"],
   autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
 };
 
@@ -144,7 +145,7 @@ function describe(ev) {
 }
 const SLIP_TYPE = { TRD: "trade", MNT: "maint", UPG: "upgrade", OFR: "offer", DIR: "directive" };
 // ---------- tabs ----------
-const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["setup", "Setup"]];
+const TABS = [["inbox", "Inbox"], ["board", "Map & military"], ["status", "Turn status"], ["dir", "Directives"], ["res", "Resolutions"], ["log", "Log"], ["notes", "Notes"], ["demog", "Demographics"], ["setup", "Setup"]];
 let tab = "inbox";
 function showTab(id) { tab = id; for (const [t] of TABS) $("p-" + t).hidden = t !== id; [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-selected", TABS[i][0] === id)); if (id === "board") renderMap(view.state); }
 for (const [id, label] of TABS) $("tabs").append(el("button", { type: "button", role: "tab", textContent: label, onclick: () => showTab(id) }));
@@ -200,6 +201,7 @@ function turnCode() {
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
     mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
+    demog: engine.demogOf(st),
   });
 }
 async function copyTurnCode() {
@@ -229,6 +231,7 @@ function render() {
   const offers = Object.values(st.offers); $("offersBox").hidden = !offers.length;
   $("offers").replaceChildren(...offers.map((o) => el("div", { className: "row" }, el("span", { className: "grow", textContent: `${cname(o.c)} → ${cname(o.to)}: gives ${amt(o.give)}, wants ${amt(o.get)}` + (offers.some((r) => r.c === o.to && r.to === o.c) ? ` ⚠ ${cname(o.to)} sent a trade with ${cname(o.c)} that doesn't match.` : "") }), el("button", { className: "light", textContent: "Cancel", onclick: () => commit({ type: "cancelOffer", offer: o.id }) }))));
   renderNow(st, stale); renderInbox(st); renderLive(); renderPins(); renderDevices(); renderBoard(st); if (tab === "board") renderMap(st); renderStatus(st); renderDirectives(st); renderResolutions(st); renderLog(); renderNotes(st); renderSetup(st);
+  if (typeof renderDemog === "function") renderDemog(st);
   if (liveOn()) liveBroadcast(false);
 }
 
@@ -862,7 +865,7 @@ function renderDirectives(st) {
   $("dirList").replaceChildren(...(list.length ? list.map((d) => {
     const box = el("div", { className: "box" }, el("h2", { textContent: "Turn " + d.turn + " · " + cname(d.c) + (d.partners.length ? " + " + d.partners.map(cname).join(", ") : "") }),
       el("div", { textContent: "Committed: " + Object.entries(d.commit).map(([c, a]) => cname(c) + " " + amt(a)).join("; ") + (d.partners.some((p) => !d.commit[p]) ? " (waiting on " + d.partners.filter((p) => !d.commit[p]).map(cname).join(", ") + ")" : "") }),
-      d.text ? el("pre", { textContent: d.text }) : null);
+      d.text ? el("pre", { textContent: d.text }) : null, typeof demogDirButton === "function" ? demogDirButton(d) : null);
     if (d.ruling) box.append(el("div", { className: "verdict " + (d.ruling === "success" ? "ok" : "bad"), textContent: (d.ruling === "success" ? "Succeeded. Committed resources were removed from the game." : d.military ? "Failed (military). All resources lost." : "Failed. Half returned, rounded down.") + (d.outcome ? " Outcome: " + d.outcome : "") }));
     else {
       const outcome = el("input", { placeholder: "What the country gets / what happens", size: 40 });
@@ -958,6 +961,7 @@ function evText(ev) {
     case "adjust": return "Correction to " + cname(ev.c) + ": " + Object.entries(ev.delta || {}).map(([k, n]) => (n > 0 ? "+" : "") + n + " " + LABEL[k]).join(", ") + " — " + ev.reason;
     case "crisis": return cname(ev.c) + " put in crisis — " + ev.reason;
     case "withdraw": return "Invading military has left " + cname(ev.c);
+    case "policy": return cname(ev.c) + (ev.on ? " adopts " : " ends ") + (SunDemog.POLICY[ev.policy]?.name || ev.policy);
     case "jump": return "Game set to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase];
     default: return ev.type;
   }
@@ -1072,7 +1076,7 @@ $("importBtn").onclick = () => {
   const countries = {}; let missing = 0;
   for (const [c, x] of Object.entries(b.countries)) { if (!game.config.countries[c]) { missing++; continue; } countries[c] = { hold: x.hold, lvl: x.lvl, crisisUntil: x.crisis || 0 }; }
   if (!confirm("Set " + Object.keys(countries).length + " countries to the numbers in this code (turn " + b.turn + ", " + (PHASE_LABEL[b.phase] || b.phase) + ", greenhouse gas " + b.ghg + ")?")) return;
-  try { commit({ type: "importState", turn: b.turn, phase: b.phase, ghg: b.ghg, countries, label: "a pasted turn code" }); } catch (e) { $("importNote").textContent = e.message; return; }
+  try { commit({ type: "importState", turn: b.turn, phase: b.phase, ghg: b.ghg, countries, demog: b.demog || undefined, label: "a pasted turn code" }); } catch (e) { $("importNote").textContent = e.message; return; }
   snapshot("loaded a turn code");
   $("importIn").value = ""; $("importNote").textContent = "Loaded." + (missing ? " " + missing + " country(s) in the code aren't in this class and were skipped." : "");
 };

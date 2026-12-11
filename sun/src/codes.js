@@ -7,7 +7,8 @@
 // SUN2 JSON ("sun-turn", v 2): { app, v, period, turn, phase, ghg, cols: { hold: "EGFTDWL", lvl: "EGFTD" },
 //   countries: { ISO3: [[hold...], [lvl...], crisisUntil, population] }, formLink?, room?, pins?, map?,
 //   resolutions?: [{ n, title }], applied?: [ids], open?: [ids], rejected?: [ids],
-//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] } }   (changed province owners, military units)
+//   mil?: { o: { provinceId: ownerISO3 }, u: [{ id, c, prov, n, type }] },   (changed province owners, military units)
+//   demog?: { ISO3: [population, workingAge, over65, ...policyIds] } }   (millions; only countries changed since the start)
 // countries may also be written out in full ({ hold: { E, G, ... }, lvl: { E, ... }, crisis, pop }); both read the same.
 // base64url keeps it whole through Teams (no quotes to be curled), and CHECK (4 characters over the base64) catches
 // cut-off copies. The plain JSON object, pasted as it is, also loads (without the check).
@@ -15,7 +16,7 @@
 // SUN1 rows: ISO3:E,G,F,T,D,W,L:lvE,lvG,lvF,lvT,lvD:crisisUntil:population;...
 // F = Microsoft Form pre-filled link (base64url), V = open resolutions (n~title64,...),
 // R = action IDs the dais applied this turn, O = trade offers still waiting for the partner, X = rejected action IDs,
-// W = military map (base64url JSON, same as SUN2's mil). Every field after END<n> is optional, so a plain engine turn code still loads.
+// W = military map (base64url JSON, same as SUN2's mil), Y = demography (base64url JSON, same as SUN2's demog). Every field after END<n> is optional, so a plain engine turn code still loads.
 //
 // Files: the dais's game file is JSON { app: "sun-dais-game", v: 2, savedAt, config, events, seq, inbox? } (older files
 // without app/v/savedAt still load: readGameFile). The Planner's file is { app: "sun-planner", v: 3, savedAt, ...state }
@@ -85,6 +86,7 @@
     if (extras.resolutions?.length) o.resolutions = extras.resolutions.map((r) => ({ n: r.n, title: r.title || "" }));
     for (const k of ["applied", "open", "rejected"]) if (extras[k]?.length) o[k] = [...extras[k]];
     if (extras.mil) o.mil = extras.mil;
+    if (extras.demog) o.demog = extras.demog;
     return o;
   }
   // Older pipe format, still made on request (opts.format = "SUN1"), for Planners from before SUN2.
@@ -99,6 +101,7 @@
     if (extras.open?.length) parts.push("O=" + extras.open.join(","));
     if (extras.rejected?.length) parts.push("X=" + extras.rejected.join(","));
     if (extras.mil) parts.push("W=" + b64e(JSON.stringify(extras.mil)));
+    if (extras.demog) parts.push("Y=" + b64e(JSON.stringify(extras.demog)));
     const body = parts.join("|");
     return body + "|K=" + E.check4(body);
   }
@@ -132,7 +135,7 @@
     const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
     const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
     const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
-    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null };
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, demog: o.demog && typeof o.demog === "object" && !Array.isArray(o.demog) ? o.demog : null };
   }
   function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
@@ -179,7 +182,8 @@
     const resolutions = (extra.V || "").split(",").filter(Boolean).map((x) => { const [num, tt] = x.split("~"); let title = ""; try { title = b64d(tt || ""); } catch {} return { n: Number(num), title }; });
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
     let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil };
+    let demog = null; try { if (extra.Y) demog = JSON.parse(b64d(extra.Y)); } catch {}
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, demog };
   }
 
   // ----- saved files -----
