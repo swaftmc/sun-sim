@@ -20,6 +20,7 @@
     ghgRemovedPerTurn: 10,        // Notes 90–91
     ghgStart: 0,                  // GAP: starting total not stated
     ghgFloorZero: true,           // Tillotson, Dec 9: "The total cannot go below 0."
+    upkeepPop: "all",             // population counted for maintenance: all = every token (Notes 70–71); sqrt or per100M only if the dais picks them (Dec 11 balance option)
     ghgRemoveAt: "MAINT",         // Tillotson, Dec 9: gas is added and removed in the Maintenance phase
     skipTurn1Production: false,   // Tillotson, Dec 9: "we are essentially going to start with a production round"
     startEmpty: false,            // Tillotson, Dec 10: countries open with the weighting app's starting numbers
@@ -72,6 +73,8 @@
     }
     return { pay, ok: true };
   }
+  // Population that maintenance counts, by the upkeepPop setting (shared with the Planner's forecast).
+  const upkeepScale = (p, mode) => mode === "sqrt" ? (p > 0 ? Math.max(1, Math.round(Math.sqrt(p))) : 0) : mode === "per100M" ? (p > 0 ? Math.max(1, Math.round(p / 10)) : 0) : p;
   const median = (lv) => { const v = Object.keys(ENGINES).map((k) => lv[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
   const half = (n) => Math.floor(n / 2); // Note 119: round down
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -341,7 +344,7 @@
       if (st.phase === "MAINT") { for (const o of Object.values(st.offers)) st.notes.push("Trade offer from " + cname(o.c) + " to " + cname(o.to) + " expired with no matching slip."); st.offers = {}; }
       // Notes 70–71; Tillotson, Dec 9: maintenance is based on overall population, Manpower on ages 18–65.
       // Uses the config's population units (facts.P) when the starting numbers have them, else Manpower.
-      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * popOf(c, x); }
+      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * upkeepPop(popOf(c, x)); }
       if (st.phase === "MAINT" && S.autoMaint) { // Note A8; Tillotson, Dec 9
         let used = 0;
         for (const c of codes) {
@@ -682,6 +685,9 @@
 
     // A6: the turn code the dais pastes into Teams. Everyone sees everyone (perfect information).
     // Population tokens for maintenance (Notes A9–A10): facts.P when the starting numbers have it, else Manpower.
+    // Population that maintenance counts. "all" is the written rule. With it China owes 420 and the world owes more Food
+    // and goods than it holds, so the dais can pick a gentler scale before turn 1.
+    const upkeepPop = (p) => upkeepScale(p, S.upkeepPop);
     const popOf = (c, x) => { if (x.popTok != null) return x.popTok; const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
     function stateCode(st) {
       const rows = codes.map((c) => { const x = st.countries[c]; return c + ":" + ALL.map((k) => x.hold[k]).join(",") + ":" + Object.keys(ENGINES).map((k) => x.levels[k]).join(",") + ":" + (x.crisis ? x.crisisUntil : 0) + ":" + popOf(c, x); }); // crisis field = last turn of the crisis (0 = none)
@@ -699,6 +705,6 @@
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
-  const api = { MIL, REMOVED_EVENTS, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
+  const api = { MIL, REMOVED_EVENTS, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, upkeepScale, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
   if (typeof module !== "undefined") module.exports = api; else root.SunEngine = api;
 })(this);

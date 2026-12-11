@@ -92,6 +92,7 @@
     if (extras.mil) o.mil = extras.mil;
     if (extras.dais) o.dais = String(extras.dais).replace(/[^a-z0-9]/gi, "").slice(0, 24);
     if (extras.demog) o.demog = extras.demog;
+    if (extras.upk === "sqrt" || extras.upk === "per100M") o.upk = extras.upk; // maintenance population scale, when not the written rule
     return o;
   }
   // Compact JSON in plain ASCII: what Teams can't change by accident.
@@ -146,7 +147,7 @@
     const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
     const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
     const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
-    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, demog: o.demog && typeof o.demog === "object" && !Array.isArray(o.demog) ? o.demog : null, dais: o.dais ? String(o.dais) : null };
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, demog: o.demog && typeof o.demog === "object" && !Array.isArray(o.demog) ? o.demog : null, dais: o.dais ? String(o.dais) : null, upk: o.upk === "sqrt" || o.upk === "per100M" ? o.upk : null };
   }
   function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
@@ -223,7 +224,7 @@
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
     let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
     let demog = null; try { if (extra.Y) demog = JSON.parse(b64d(extra.Y)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, demog, dais: null };
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, demog, dais: null, upk: null };
   }
 
   // ----- saved files -----
