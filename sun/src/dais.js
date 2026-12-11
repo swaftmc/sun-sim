@@ -451,7 +451,9 @@ document.addEventListener("paste", (e) => {
   if (editable(e.target)) return;
   const text = e.clipboardData?.getData("text") || "";
   if (!text.includes("SUN1|")) return;
-  e.preventDefault(); intake(XlsxLite.readCsv(text), "paste");
+  e.preventDefault();
+  const json = SunCodes.readActionsJson(text); // { "app": "sun-actions", "codes": [...] } pasted as it is
+  intake(json ? [[json.join(" ")]] : XlsxLite.readCsv(text), "paste");
 });
 $("manualAdd").onclick = () => { const t = $("manualIn").value; if (!t.trim()) return; intake(XlsxLite.readCsv(t), "typed"); $("manualIn").value = ""; };
 async function tryClipboard() {
@@ -780,11 +782,11 @@ $("adjApply").onclick = () => {
   try { commit({ type: "adjust", c: $("adjC").value, delta, reason: $("adjWhy").value.trim() }); for (const k of ALL) $("adj" + k).value = 0; $("adjWhy").value = ""; } catch (e) { alert(e.message); }
 };
 $("crisisBtn").onclick = () => { const r = prompt("Reason for putting " + cname($("adjC").value) + " in crisis:"); if (r) try { commit({ type: "crisis", c: $("adjC").value, reason: r }); } catch (e) { alert(e.message); } };
-$("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(game, null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
+$("backup").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(SunCodes.gameFile(game), null, 1)], { type: "application/json" })), download: `sun-dais-${period}-turn${view.state.turn}-${new Date().toISOString().slice(0, 16).replace(":", "")}.json` }); document.body.append(a); a.click(); a.remove(); };
 $("restore").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const g = JSON.parse(await f.text()); if (!g.config || !Array.isArray(g.events)) throw Error("That file isn't a saved SUN game.");
+    const g = SunCodes.readGameFile(await f.text()); // any version: older files have no app/v/savedAt
     const from = g.config.period || period;
     if (from !== period) {
       if (server) throw Error("That file is for " + from + ", but this site holds " + period + ". Load it on the " + from + " site.");
