@@ -779,14 +779,17 @@ function atkFill() {
   $("atkDirNote").hidden = !dd;
   const ddD = dd ? Object.values(dd.commit).reduce((t, a) => t + ((a || {}).D || 0), 0) : 0;
   if (dd) $("atkDirNote").replaceChildren("Resolving " + cname(dd.c) + (dd.partners.length ? " and " + dd.partners.map(cname).join(", ") : "") + "'s special directive: " + ddD + " Military committed in all" + (dd.partners.length ? " (every partner's Military fights; survivors go back in proportion)" : "") + ". ", el("button", { className: "light", type: "button", textContent: "Not a directive attack", onclick: () => { atkDir = null; atkFill(); } }));
-  const D = st.countries[$("atkD").value]?.hold.D ?? 0, A = dd ? ddD : (st.countries[$("atkA").value]?.hold.D ?? 0), n = Math.min(A, Math.max(0, Math.floor(+$("atkN").value || 0)));
+  // Province attacks (parent's choice, Dec 11; changes Note 114 for the map): only the defender's battalions
+  // standing in that province fight, so beating them takes the province.
+  const local = atkMap ? st.units.filter((u) => u.prov === atkMap.toProv && u.c === $("atkD").value).reduce((t, u) => t + u.n, 0) : null;
+  const D = local ?? st.countries[$("atkD").value]?.hold.D ?? 0, A = dd ? ddD : (st.countries[$("atkA").value]?.hold.D ?? 0), n = Math.min(A, Math.max(0, Math.floor(+$("atkN").value || 0)));
   const ratio = Math.max(1, +$("atkRatio").value || 1.5), home = $("atkHome").checked;
   const helpA = opposers.filter((o) => o.side === "A").reduce((t, o) => t + o.pledged, 0), helpD = opposers.filter((o) => o.side === "D").reduce((t, o) => t + o.pledged, 0);
   const At = n + helpA, Dt = D + helpD;
   const dl = Math.min(Dt, Math.floor(At / ratio)), wins = Dt > 0 ? dl >= Dt : At > 0;
   const sideLossA = wins ? Math.min(At, Math.ceil(Dt * ratio)) : At;
   const own = At ? Math.round(sideLossA * n / At) : 0, ownD = Dt ? Math.round(dl * D / Dt) : 0;
-  $("atkHint").textContent = (dd ? `Attacker committed ${A} Military, defender holds ${D}.` : `Attacker holds ${A} Military, defender holds ${D}.`) + (helpA || helpD ? ` With helpers: attacking side ${At}, defending side ${Dt}. Attacking side loses ${sideLossA} in total and defending side ${dl}; the boxes below show the attacker's and defender's own shares, and each helper's loss is what you entered.` : "") + (wins && home && n - own > 0 ? ` ${n - own} of the attacker's own tokens would be left over and occupy the country.` : "");
+  $("atkHint").textContent = (dd ? `Attacker committed ${A} Military` : `Attacker holds ${A} Military`) + (local != null ? `, defender has ${D} in ${atkMap.toProv} (only those troops fight for a province).` : `, defender holds ${D}.`) + (helpA || helpD ? ` With helpers: attacking side ${At}, defending side ${Dt}. Attacking side loses ${sideLossA} in total and defending side ${dl}; the boxes below show the attacker's and defender's own shares, and each helper's loss is what you entered.` : "") + (wins && home && n - own > 0 ? ` ${n - own} of the attacker's own tokens would be left over and occupy the country.` : "");
   $("atkLA").value = own; $("atkLD").value = ownD; $("atkWin").checked = wins;
   for (const b of $("oppSide").children) b.classList.toggle("on", b.dataset.s === oppSide);
   $("oppList").replaceChildren(...opposers.map((o, i) => el("span", { textContent: cname(o.c) + (o.side === "A" ? " helps attacker" : " helps defender") + ": sends " + o.pledged + ", loses " + o.loss + " ✕", style: "cursor:pointer", onclick: () => { opposers.splice(i, 1); atkFill(); } })));
