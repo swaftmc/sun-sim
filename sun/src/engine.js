@@ -104,7 +104,7 @@
       const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
       for (const c of codes) {
         const cc = config.countries[c];
-        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units || 0));
+        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
         const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
         st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
       }
@@ -414,6 +414,13 @@
           for (const [k, l] of Object.entries(ev.levels || {})) x.levels[k] = l;
           if (ev.crisis === 0) endCrisis(st, ev.c, "dais correction");
           if (ev.ghg != null) { st.ghg += ev.ghg; if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0; }
+          break;
+        }
+        case "jump": { // dais setting: put the game at a turn and phase without running income or maintenance
+          need(ev.turn >= 1 && ev.turn <= S.turns && ["NEWS", "TRADE", "SPEND"].includes(ev.phase), "Pick a turn from 1 to " + S.turns + " and a phase.");
+          st.turn = ev.turn; st.phase = ev.phase; st.offers = {};
+          for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+          st.notes.push("The dais set the game to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
           break;
         }
         case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }

@@ -17,3 +17,7 @@ function noSaveBanner(text) {
   b.textContent = text;
   document.body.prepend(b);
 }
+// Never print "null" or "false" on the page: skip empty parts when building screens.
+for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of ["append", "prepend", "replaceChildren"]) {
+  const orig = P[m]; P[m] = function (...a) { return orig.apply(this, a.filter((x) => x != null && x !== false)); };
+}

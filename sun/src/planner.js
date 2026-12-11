@@ -420,14 +420,17 @@ function renderWorld() {
   SunMap.draw($("map"), { codes, fill, mine: st.country, selected: ui.mapSel, edits: st.map || null, nameOf, label: (c) => c, title: (c) => nameOf(c) + " · " + playerOf(c) + (countryNow(c)?.crisis ? "\nIn crisis" : ""), onPick: (c) => { ui.mapSel = c; renderWorld(); } });
   $("mapLegend").replaceChildren(...(by === "plain" ? [el("span", { textContent: "Scroll to zoom, drag to move. Your country has a gold border. Striped = held by another country. Markers come from the dais." })] : by === "status" ? [["#ffd23f", "You"], ["#4fd1c5", "Trading with you"], ["#ff8f7a", "In crisis"], [SunMap.LAND, "Other delegations"]].map(([col, t]) => el("span", {}, el("i", { style: "background:" + col }), t)) : [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[by])]));
   const s = ui.mapSel, x = s && countryNow(s);
-  $("mapInfo").replaceChildren(...(x ? [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
-    x.crisis ? el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis }) : null,
-    el("table", { className: "tbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
+  $("mapInfo").replaceChildren(...(x ?  [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
+    ...(x.crisis ? [el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis })] : []),
+    el("table", { className: "tbl infotbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n num", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
     s !== st.country ? el("button", { className: "btn primary", style: "margin-top:10px;width:100%", type: "button", textContent: "Trade with " + nameOf(s), onclick: () => { ui.to = s; showTab("TRD"); } }) : el("p", { className: "hint", textContent: "That's you." })]
     : [el("p", { className: "hint", textContent: "Click a country on the map to see its resources." })]));
   const t = $("worldTbl");
-  t.replaceChildren(el("tr", {}, el("th", { textContent: "Country" }), ...ALL.map((k) => el("th", { className: "n" }, chip(k, LABEL[k].split(" ")[0]))), el("th", { className: "n", textContent: "Engines E/G/F/T/D" })));
-  for (const c of codes) { const y = countryNow(c); t.append(el("tr", { className: (c === st.country ? "me " : "") + (y.crisis ? "crisis" : "") }, el("td", {}, C.flagEl(c), " " + nameOf(c) + (y.crisis ? " ⚠" : "")), ...ALL.map((k) => el("td", { className: "n", textContent: y.hold[k] })), el("td", { className: "n", textContent: Object.keys(ENGINES).map((k) => y.lvl[k]).join(" / ") }))); }
+  // One column per resource, the number sitting in a tinted cell under its colored header; engine levels the same way.
+  t.replaceChildren(el("thead", {}, el("tr", {}, el("th", { className: "cn", textContent: "Country" }), ...ALL.map((k) => el("th", { className: "rcol" }, chip(k, LABEL[k].split(" ")[0]))), ...Object.keys(ENGINES).map((k) => el("th", { className: "rcol lv" }, chip(k, "Lv"))))));
+  const body = el("tbody");
+  for (const c of codes) { const y = countryNow(c); body.append(el("tr", { className: (c === st.country ? "mine " : "") + (y.crisis ? "crisis" : "") }, el("td", { className: "cn" }, C.flagEl(c), " " + nameOf(c) + (y.crisis ? " ⚠" : "")), ...ALL.map((k) => el("td", { className: "rcol", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: y.hold[k] }))), ...Object.keys(ENGINES).map((k) => el("td", { className: "rcol lv", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: y.lvl[k] }))))); }
+  t.append(body);
 }
 
 // ---------- tabs ----------

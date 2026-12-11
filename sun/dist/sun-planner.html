@@ -213,8 +213,15 @@ footer { text-align:center; color:var(--muted); font-size:12px; padding:14px 0 2
 .world { display:grid; grid-template-columns:1fr 260px; gap:14px; }
 @media (max-width:1100px) { .world { grid-template-columns:1fr; } }
 .info .flag { font-size:30px; }
-#worldTbl { font-size:13px; margin-top:12px; } #worldTbl td, #worldTbl th { white-space:nowrap; }
-#worldTbl tr.me td { background:#f0f8e2; font-weight:700; }
+#worldTbl { font-size:13px; margin-top:12px; table-layout:fixed; width:100%; }
+#worldTbl td, #worldTbl th { white-space:nowrap; padding:4px 3px; }
+#worldTbl .cn { width:26%; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl th.rcol { text-align:center; } #worldTbl th.rcol .rc { display:block; padding:2px 0; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl td.rcol { text-align:center; }
+#worldTbl td.rcol span { display:block; border-radius:6px; padding:2px 0; background:color-mix(in srgb, var(--t) 28%, #fff); font-variant-numeric:tabular-nums; font-weight:600; }
+#worldTbl th.lv, #worldTbl td.lv { width:4.2%; } #worldTbl td.lv span { background:#f1f4f3; font-weight:500; color:var(--muted); }
+.infotbl td:first-child { width:60%; } .infotbl td.n { text-align:right; font-weight:700; }
+#worldTbl tr.mine td { background:#f0f8e2; font-weight:700; }
 #worldTbl tr.crisis td:first-child { color:var(--bad); }
 .sendhelp { margin-top:10px; }
 .say { max-width:1240px; margin:10px auto 0; padding:0 16px; }
@@ -380,6 +387,10 @@ function noSaveBanner(text) {
   b.textContent = text;
   document.body.prepend(b);
 }
+// Never print "null" or "false" on the page: skip empty parts when building screens.
+for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of ["append", "prepend", "replaceChildren"]) {
+  const orig = P[m]; P[m] = function (...a) { return orig.apply(this, a.filter((x) => x != null && x !== false)); };
+}
 
 </script>
 <script>
@@ -494,7 +505,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
       const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
       for (const c of codes) {
         const cc = config.countries[c];
-        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units || 0));
+        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
         const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
         st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
       }
@@ -804,6 +815,13 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
           for (const [k, l] of Object.entries(ev.levels || {})) x.levels[k] = l;
           if (ev.crisis === 0) endCrisis(st, ev.c, "dais correction");
           if (ev.ghg != null) { st.ghg += ev.ghg; if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0; }
+          break;
+        }
+        case "jump": { // dais setting: put the game at a turn and phase without running income or maintenance
+          need(ev.turn >= 1 && ev.turn <= S.turns && ["NEWS", "TRADE", "SPEND"].includes(ev.phase), "Pick a turn from 1 to " + S.turns + " and a phase.");
+          st.turn = ev.turn; st.phase = ev.phase; st.offers = {};
+          for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+          st.notes.push("The dais set the game to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
           break;
         }
         case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
@@ -4164,14 +4182,17 @@ function renderWorld() {
   SunMap.draw($("map"), { codes, fill, mine: st.country, selected: ui.mapSel, edits: st.map || null, nameOf, label: (c) => c, title: (c) => nameOf(c) + " · " + playerOf(c) + (countryNow(c)?.crisis ? "\nIn crisis" : ""), onPick: (c) => { ui.mapSel = c; renderWorld(); } });
   $("mapLegend").replaceChildren(...(by === "plain" ? [el("span", { textContent: "Scroll to zoom, drag to move. Your country has a gold border. Striped = held by another country. Markers come from the dais." })] : by === "status" ? [["#ffd23f", "You"], ["#4fd1c5", "Trading with you"], ["#ff8f7a", "In crisis"], [SunMap.LAND, "Other delegations"]].map(([col, t]) => el("span", {}, el("i", { style: "background:" + col }), t)) : [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[by])]));
   const s = ui.mapSel, x = s && countryNow(s);
-  $("mapInfo").replaceChildren(...(x ? [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
-    x.crisis ? el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis }) : null,
-    el("table", { className: "tbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
+  $("mapInfo").replaceChildren(...(x ?  [el("div", { className: "row" }, C.flagEl(s), el("div", {}, el("b", { textContent: nameOf(s) }), el("div", { className: "hint", textContent: playerOf(s) }))),
+    ...(x.crisis ? [el("div", { className: "tag bad", textContent: "In crisis through turn " + x.crisis })] : []),
+    el("table", { className: "tbl infotbl" }, ...ALL.map((k) => el("tr", {}, el("td", {}, chip(k)), el("td", { className: "n num", textContent: x.hold[k] }), el("td", { className: "hint", textContent: ENGINES[k] ? "Lv " + x.lvl[k] : "" })))),
     s !== st.country ? el("button", { className: "btn primary", style: "margin-top:10px;width:100%", type: "button", textContent: "Trade with " + nameOf(s), onclick: () => { ui.to = s; showTab("TRD"); } }) : el("p", { className: "hint", textContent: "That's you." })]
     : [el("p", { className: "hint", textContent: "Click a country on the map to see its resources." })]));
   const t = $("worldTbl");
-  t.replaceChildren(el("tr", {}, el("th", { textContent: "Country" }), ...ALL.map((k) => el("th", { className: "n" }, chip(k, LABEL[k].split(" ")[0]))), el("th", { className: "n", textContent: "Engines E/G/F/T/D" })));
-  for (const c of codes) { const y = countryNow(c); t.append(el("tr", { className: (c === st.country ? "me " : "") + (y.crisis ? "crisis" : "") }, el("td", {}, C.flagEl(c), " " + nameOf(c) + (y.crisis ? " ⚠" : "")), ...ALL.map((k) => el("td", { className: "n", textContent: y.hold[k] })), el("td", { className: "n", textContent: Object.keys(ENGINES).map((k) => y.lvl[k]).join(" / ") }))); }
+  // One column per resource, the number sitting in a tinted cell under its colored header; engine levels the same way.
+  t.replaceChildren(el("thead", {}, el("tr", {}, el("th", { className: "cn", textContent: "Country" }), ...ALL.map((k) => el("th", { className: "rcol" }, chip(k, LABEL[k].split(" ")[0]))), ...Object.keys(ENGINES).map((k) => el("th", { className: "rcol lv" }, chip(k, "Lv"))))));
+  const body = el("tbody");
+  for (const c of codes) { const y = countryNow(c); body.append(el("tr", { className: (c === st.country ? "mine " : "") + (y.crisis ? "crisis" : "") }, el("td", { className: "cn" }, C.flagEl(c), " " + nameOf(c) + (y.crisis ? " ⚠" : "")), ...ALL.map((k) => el("td", { className: "rcol", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: y.hold[k] }))), ...Object.keys(ENGINES).map((k) => el("td", { className: "rcol lv", style: "--t:var(--r-" + k + ")" }, el("span", { textContent: y.lvl[k] }))))); }
+  t.append(body);
 }
 
 // ---------- tabs ----------

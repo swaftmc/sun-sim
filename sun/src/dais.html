@@ -251,6 +251,11 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
           <div class="hint" id="pwNote"></div>
         </div>
+        <div class="box">
+          <h2>Turn and phase</h2>
+          <p class="hint">Put the game at a turn and phase, for example when class already played part of a turn. This doesn't run income or maintenance; fix numbers with Correction. New games start at turn 1, Spending.</p>
+          <div class="row"><label>Turn <input type="number" id="jumpTurn" min="1" value="1"></label> <span class="seg" id="jumpPhase" data-v="SPEND"><button type="button" data-p="NEWS">News &amp; income</button><button type="button" data-p="TRADE">Trading</button><button type="button" data-p="SPEND" class="on">Spending</button></span> <button class="go" id="jumpBtn" type="button">Set</button></div>
+        </div>
         <div class="box"><button class="danger" id="resetGame">Start this class over</button></div>
       </div>
       <div class="box">

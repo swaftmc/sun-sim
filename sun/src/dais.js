@@ -22,8 +22,12 @@ const SETTING_INFO = {
 let period = safeLocal.getItem("sun-dais-period") || "P2";
 let game, engine, view, server = null;
 const key = () => "sun-dais-" + period;
+// A new class game starts where the class is: turn 1 already played, now in Spending (upgrades and directives).
+// Setup → Turn and phase can move it anywhere.
+const START_AT = { turn: 1, phase: "SPEND" };
+function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [{ type: "jump", ...START_AT, id: "a0", time: new Date().toISOString() }], seq: 0 }; }
 function load() {
-  game = JSON.parse(safeLocal.getItem(key()) || "null") || { config: DEFAULTS[period], events: [], seq: 0 };
+  game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
   game.config.period = period;
   engine = SunEngine.create(game.config);
 }
@@ -742,6 +746,7 @@ function evText(ev) {
     case "adjust": return "Correction to " + cname(ev.c) + ": " + Object.entries(ev.delta || {}).map(([k, n]) => (n > 0 ? "+" : "") + n + " " + LABEL[k]).join(", ") + " — " + ev.reason;
     case "crisis": return cname(ev.c) + " put in crisis — " + ev.reason;
     case "withdraw": return "Invading military has left " + cname(ev.c);
+    case "jump": return "Game set to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase];
     default: return ev.type;
   }
 }
@@ -806,7 +811,9 @@ $("loadCfg").onchange = async (e) => {
     game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
   } catch (err) { alert(err.message); } e.target.value = "";
 };
-$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { game.events = []; game.seq = 0; game.inbox = []; save(); clearScan(); render(); } };
+$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; save(); clearScan(); render(); } };
+$("jumpBtn").onclick = () => { const t = Math.floor(+$("jumpTurn").value), ph = $("jumpPhase").dataset.v || "SPEND"; if (!confirm("Set the game to turn " + t + ", " + PHASE_LABEL[ph] + "? Nothing is produced or paid by this; use Correction for numbers.")) return; try { commit({ type: "jump", turn: t, phase: ph }); } catch (e) { alert(e.message); } };
+for (const b of $("jumpPhase").children) b.onclick = () => { $("jumpPhase").dataset.v = b.dataset.p; for (const x of $("jumpPhase").children) x.classList.toggle("on", x === b); };
 $("logout").onclick = async () => { try { await api("logout", {}); } catch {} safeSession.removeItem("sun-desk-token"); server.token = ""; needLogin(); };
 $("pwSave").onclick = async () => { try { const r = await api("password", { current: $("pwCur").value, next: $("pwNew").value }); if (!r.token) throw Error(r.error || "Not changed."); server.token = r.token; safeSession.setItem("sun-desk-token", r.token); $("pwNote").textContent = "Password changed. Other laptops must log in again."; $("pwCur").value = $("pwNew").value = ""; } catch (e) { $("pwNote").textContent = e.message; } };
 $("logCsv").onclick = async () => {

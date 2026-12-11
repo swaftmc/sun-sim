@@ -55,8 +55,15 @@
 .world { display:grid; grid-template-columns:1fr 260px; gap:14px; }
 @media (max-width:1100px) { .world { grid-template-columns:1fr; } }
 .info .flag { font-size:30px; }
-#worldTbl { font-size:13px; margin-top:12px; } #worldTbl td, #worldTbl th { white-space:nowrap; }
-#worldTbl tr.me td { background:#f0f8e2; font-weight:700; }
+#worldTbl { font-size:13px; margin-top:12px; table-layout:fixed; width:100%; }
+#worldTbl td, #worldTbl th { white-space:nowrap; padding:4px 3px; }
+#worldTbl .cn { width:26%; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl th.rcol { text-align:center; } #worldTbl th.rcol .rc { display:block; padding:2px 0; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl td.rcol { text-align:center; }
+#worldTbl td.rcol span { display:block; border-radius:6px; padding:2px 0; background:color-mix(in srgb, var(--t) 28%, #fff); font-variant-numeric:tabular-nums; font-weight:600; }
+#worldTbl th.lv, #worldTbl td.lv { width:4.2%; } #worldTbl td.lv span { background:#f1f4f3; font-weight:500; color:var(--muted); }
+.infotbl td:first-child { width:60%; } .infotbl td.n { text-align:right; font-weight:700; }
+#worldTbl tr.mine td { background:#f0f8e2; font-weight:700; }
 #worldTbl tr.crisis td:first-child { color:var(--bad); }
 .sendhelp { margin-top:10px; }
 .say { max-width:1240px; margin:10px auto 0; padding:0 16px; }

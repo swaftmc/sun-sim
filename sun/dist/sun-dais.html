@@ -409,6 +409,11 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <div class="row"><input type="password" id="pwCur" placeholder="Current" size="12"> <input type="password" id="pwNew" placeholder="New" size="12"> <button class="light" id="pwSave">Change password</button></div>
           <div class="hint" id="pwNote"></div>
         </div>
+        <div class="box">
+          <h2>Turn and phase</h2>
+          <p class="hint">Put the game at a turn and phase, for example when class already played part of a turn. This doesn't run income or maintenance; fix numbers with Correction. New games start at turn 1, Spending.</p>
+          <div class="row"><label>Turn <input type="number" id="jumpTurn" min="1" value="1"></label> <span class="seg" id="jumpPhase" data-v="SPEND"><button type="button" data-p="NEWS">News &amp; income</button><button type="button" data-p="TRADE">Trading</button><button type="button" data-p="SPEND" class="on">Spending</button></span> <button class="go" id="jumpBtn" type="button">Set</button></div>
+        </div>
         <div class="box"><button class="danger" id="resetGame">Start this class over</button></div>
       </div>
       <div class="box">
@@ -466,6 +471,10 @@ function noSaveBanner(text) {
   b.style.cssText = "background:#fff4ce;color:#5c4400;border-bottom:1px solid #e0c060;padding:8px 14px;font:14px system-ui,sans-serif";
   b.textContent = text;
   document.body.prepend(b);
+}
+// Never print "null" or "false" on the page: skip empty parts when building screens.
+for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of ["append", "prepend", "replaceChildren"]) {
+  const orig = P[m]; P[m] = function (...a) { return orig.apply(this, a.filter((x) => x != null && x !== false)); };
 }
 
 </script>
@@ -576,7 +585,7 @@ function noSaveBanner(text) {
       const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {} };
       for (const c of codes) {
         const cc = config.countries[c];
-        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units || 0));
+        const hold = {}; for (const k of ALL) hold[k] = S.startEmpty && TRADABLE.includes(k) ? 0 : Math.max(0, Math.floor(cc.facts[k]?.units ?? cc.facts[k]?.start ?? cc.start?.[k] ?? 0)); // weighting exports may call it start
         const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
         st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
       }
@@ -886,6 +895,13 @@ function noSaveBanner(text) {
           for (const [k, l] of Object.entries(ev.levels || {})) x.levels[k] = l;
           if (ev.crisis === 0) endCrisis(st, ev.c, "dais correction");
           if (ev.ghg != null) { st.ghg += ev.ghg; if (S.ghgFloorZero && st.ghg < 0) st.ghg = 0; }
+          break;
+        }
+        case "jump": { // dais setting: put the game at a turn and phase without running income or maintenance
+          need(ev.turn >= 1 && ev.turn <= S.turns && ["NEWS", "TRADE", "SPEND"].includes(ev.phase), "Pick a turn from 1 to " + S.turns + " and a phase.");
+          st.turn = ev.turn; st.phase = ev.phase; st.offers = {};
+          for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+          st.notes.push("The dais set the game to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
           break;
         }
         case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
@@ -1620,8 +1636,12 @@ const SETTING_INFO = {
 let period = safeLocal.getItem("sun-dais-period") || "P2";
 let game, engine, view, server = null;
 const key = () => "sun-dais-" + period;
+// A new class game starts where the class is: turn 1 already played, now in Spending (upgrades and directives).
+// Setup → Turn and phase can move it anywhere.
+const START_AT = { turn: 1, phase: "SPEND" };
+function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [{ type: "jump", ...START_AT, id: "a0", time: new Date().toISOString() }], seq: 0 }; }
 function load() {
-  game = JSON.parse(safeLocal.getItem(key()) || "null") || { config: DEFAULTS[period], events: [], seq: 0 };
+  game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
   game.config.period = period;
   engine = SunEngine.create(game.config);
 }
@@ -2340,6 +2360,7 @@ function evText(ev) {
     case "adjust": return "Correction to " + cname(ev.c) + ": " + Object.entries(ev.delta || {}).map(([k, n]) => (n > 0 ? "+" : "") + n + " " + LABEL[k]).join(", ") + " — " + ev.reason;
     case "crisis": return cname(ev.c) + " put in crisis — " + ev.reason;
     case "withdraw": return "Invading military has left " + cname(ev.c);
+    case "jump": return "Game set to turn " + ev.turn + ", " + PHASE_LABEL[ev.phase];
     default: return ev.type;
   }
 }
@@ -2404,7 +2425,9 @@ $("loadCfg").onchange = async (e) => {
     game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
   } catch (err) { alert(err.message); } e.target.value = "";
 };
-$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { game.events = []; game.seq = 0; game.inbox = []; save(); clearScan(); render(); } };
+$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; save(); clearScan(); render(); } };
+$("jumpBtn").onclick = () => { const t = Math.floor(+$("jumpTurn").value), ph = $("jumpPhase").dataset.v || "SPEND"; if (!confirm("Set the game to turn " + t + ", " + PHASE_LABEL[ph] + "? Nothing is produced or paid by this; use Correction for numbers.")) return; try { commit({ type: "jump", turn: t, phase: ph }); } catch (e) { alert(e.message); } };
+for (const b of $("jumpPhase").children) b.onclick = () => { $("jumpPhase").dataset.v = b.dataset.p; for (const x of $("jumpPhase").children) x.classList.toggle("on", x === b); };
 $("logout").onclick = async () => { try { await api("logout", {}); } catch {} safeSession.removeItem("sun-desk-token"); server.token = ""; needLogin(); };
 $("pwSave").onclick = async () => { try { const r = await api("password", { current: $("pwCur").value, next: $("pwNew").value }); if (!r.token) throw Error(r.error || "Not changed."); server.token = r.token; safeSession.setItem("sun-desk-token", r.token); $("pwNote").textContent = "Password changed. Other laptops must log in again."; $("pwCur").value = $("pwNew").value = ""; } catch (e) { $("pwNote").textContent = e.message; } };
 $("logCsv").onclick = async () => {
