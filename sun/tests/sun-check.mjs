@@ -162,4 +162,14 @@ ok(C.parseState(tc2).demog.JPN[3] === "one-child" && C.parseState(tc1).demog.DEU
 const imp = on.replay([{ type: "importState", id: "i", turn: 3, phase: "NEWS", countries: {}, demog: dc }]).state;
 ok(imp.demog.JPN.policies[0] === "one-child" && imp.countries.CHN.popTok === y2.countries.CHN.popTok, "start from a turn code keeps demography");
 console.log("     turn code with demography, turn 2: SUN2 " + tc2.length);
+// maintenance population scale (Dec 11 balance option): default is the written rule
+{
+  const run = (upk) => { const cf = JSON.parse(JSON.stringify(D.P2)); if (upk) cf.settings = { ...(cf.settings || {}), upkeepPop: upk }; const e = E.create(cf); return { e, st: e.replay([1, 2, 3].map((i) => ({ type: "advance", id: "u" + i }))).state }; };
+  const all = run(), sq = run("sqrt"), hm = run("per100M");
+  ok(all.st.countries.CHN.owed === 420 && all.st.countries.CHN.crisis, "default upkeep: China owes 420 (median 3 × 140) and goes into crisis");
+  ok(sq.st.countries.CHN.owed === 36 && !sq.st.countries.CHN.crisis && !sq.st.countries.USA.crisis, "square root upkeep: China owes 36 and can pay");
+  ok(hm.st.countries.CHN.owed === 42 && E.upkeepScale(3, "per100M") === 1 && E.upkeepScale(0, "sqrt") === 0, "per 100 million upkeep");
+  const tcU = C.stateCode(sq.e.stateCode(sq.st), { upk: "sqrt" });
+  ok(C.parseState(tcU).upk === "sqrt" && C.parseState(C.stateCode(all.e.stateCode(all.st), { upk: "all" })).upk === null, "upkeep scale rides in the turn code only when it isn't the default");
+}
 console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);

@@ -710,6 +710,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
     ghgRemovedPerTurn: 10,        // Notes 90–91
     ghgStart: 0,                  // GAP: starting total not stated
     ghgFloorZero: true,           // Tillotson, Dec 9: "The total cannot go below 0."
+    upkeepPop: "all",             // population counted for maintenance: all = every token (Notes 70–71); sqrt or per100M only if the dais picks them (Dec 11 balance option)
     ghgRemoveAt: "MAINT",         // Tillotson, Dec 9: gas is added and removed in the Maintenance phase
     skipTurn1Production: false,   // Tillotson, Dec 9: "we are essentially going to start with a production round"
     startEmpty: false,            // Tillotson, Dec 10: countries open with the weighting app's starting numbers
@@ -762,6 +763,8 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
     }
     return { pay, ok: true };
   }
+  // Population that maintenance counts, by the upkeepPop setting (shared with the Planner's forecast).
+  const upkeepScale = (p, mode) => mode === "sqrt" ? (p > 0 ? Math.max(1, Math.round(Math.sqrt(p))) : 0) : mode === "per100M" ? (p > 0 ? Math.max(1, Math.round(p / 10)) : 0) : p;
   const median = (lv) => { const v = Object.keys(ENGINES).map((k) => lv[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
   const half = (n) => Math.floor(n / 2); // Note 119: round down
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -1031,7 +1034,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
       if (st.phase === "MAINT") { for (const o of Object.values(st.offers)) st.notes.push("Trade offer from " + cname(o.c) + " to " + cname(o.to) + " expired with no matching slip."); st.offers = {}; }
       // Notes 70–71; Tillotson, Dec 9: maintenance is based on overall population, Manpower on ages 18–65.
       // Uses the config's population units (facts.P) when the starting numbers have them, else Manpower.
-      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * popOf(c, x); }
+      if (st.phase === "MAINT") for (const c of codes) { const x = st.countries[c]; const P = config.countries[c].facts.P?.units; x.owed = median(x.levels) * upkeepPop(popOf(c, x)); }
       if (st.phase === "MAINT" && S.autoMaint) { // Note A8; Tillotson, Dec 9
         let used = 0;
         for (const c of codes) {
@@ -1372,6 +1375,9 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
 
     // A6: the turn code the dais pastes into Teams. Everyone sees everyone (perfect information).
     // Population tokens for maintenance (Notes A9–A10): facts.P when the starting numbers have it, else Manpower.
+    // Population that maintenance counts. "all" is the written rule. With it China owes 420 and the world owes more Food
+    // and goods than it holds, so the dais can pick a gentler scale before turn 1.
+    const upkeepPop = (p) => upkeepScale(p, S.upkeepPop);
     const popOf = (c, x) => { if (x.popTok != null) return x.popTok; const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
     function stateCode(st) {
       const rows = codes.map((c) => { const x = st.countries[c]; return c + ":" + ALL.map((k) => x.hold[k]).join(",") + ":" + Object.keys(ENGINES).map((k) => x.levels[k]).join(",") + ":" + (x.crisis ? x.crisisUntil : 0) + ":" + popOf(c, x); }); // crisis field = last turn of the crisis (0 = none)
@@ -1389,7 +1395,7 @@ for (const P of [Element.prototype, DocumentFragment.prototype]) for (const m of
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };
-  const api = { MIL, REMOVED_EVENTS, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
+  const api = { MIL, REMOVED_EVENTS, CAUSE_LABEL, create, parseSlip, check4, median, maintDraw, upkeepScale, TRADABLE, ALL, ENGINES, LABEL, PHASES, PHASE_LABEL, SLIP_PHASE, VETO, DEFAULT_SETTINGS, amountsText };
   if (typeof module !== "undefined") module.exports = api; else root.SunEngine = api;
 })(this);
 
@@ -1494,6 +1500,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     if (extras.mil) o.mil = extras.mil;
     if (extras.dais) o.dais = String(extras.dais).replace(/[^a-z0-9]/gi, "").slice(0, 24);
     if (extras.demog) o.demog = extras.demog;
+    if (extras.upk === "sqrt" || extras.upk === "per100M") o.upk = extras.upk; // maintenance population scale, when not the written rule
     return o;
   }
   // Compact JSON in plain ASCII: what Teams can't change by accident.
@@ -1548,7 +1555,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     const list = (k) => new Set((Array.isArray(o[k]) ? o[k] : []).map(String).filter(Boolean));
     const resolutions = (Array.isArray(o.resolutions) ? o.resolutions : []).map((r) => ({ n: Number(r.n), title: String(r.title || "") }));
     const room = o.room ? String(o.room).replace(/[^a-z0-9]/gi, "") || null : null;
-    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, demog: o.demog && typeof o.demog === "object" && !Array.isArray(o.demog) ? o.demog : null, dais: o.dais ? String(o.dais) : null };
+    return { period: String(o.period ?? ""), turn: Number(o.turn), phase: String(o.phase ?? ""), ghg: Number(o.ghg), countries, formLink: o.formLink ? String(o.formLink) : null, resolutions, applied: list("applied"), open: list("open"), rejected: list("rejected"), checked: !!checked, room, pins: !!o.pins, map: o.map && typeof o.map === "object" ? o.map : null, mil: o.mil && typeof o.mil === "object" ? o.mil : null, demog: o.demog && typeof o.demog === "object" && !Array.isArray(o.demog) ? o.demog : null, dais: o.dais ? String(o.dais) : null, upk: o.upk === "sqrt" || o.upk === "per100M" ? o.upk : null };
   }
   function parseSun2(text) {
     let t = clean(text).replace(/\s+/g, "");
@@ -1625,7 +1632,7 @@ const DEFAULTS = {"P2":{"app":"sun-dais-config","period":"P2","countries":{"ISR"
     let map = null; try { if (extra.M) map = JSON.parse(b64d(extra.M)); } catch {}
     let mil = null; try { if (extra.W) mil = JSON.parse(b64d(extra.W)); } catch {}
     let demog = null; try { if (extra.Y) demog = JSON.parse(b64d(extra.Y)); } catch {}
-    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, demog, dais: null };
+    return { period: p[2], turn: Number(p[3]), phase: p[4], ghg: Number(p[5]), countries, formLink, resolutions, applied: list("R"), open: list("O"), rejected: list("X"), checked: !!extra.K, room: extra.L || null, pins: extra.S === "1", map, mil, demog, dais: null, upk: null };
   }
 
   // ----- saved files -----
@@ -2591,6 +2598,7 @@ const SETTING_INFO = {
   crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
   landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
   demography: ["Demography: populations change each turn; population policies (Demographics tab)", "Dec 11 rule addition"],
+  upkeepPop: ["Population counted for maintenance", "All: Notes 70–71. Square root or per 100 million: Dec 11 balance option"],
   autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
   startTroops: ["Start with infantry from population", "Dec 11 (parent). Older games: Map → Troops → Place starting troops"],
 };
@@ -2783,7 +2791,7 @@ function turnCode() {
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
     mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
-    demog: engine.demogOf(st),
+    demog: engine.demogOf(st), upk: engine.settings.upkeepPop,
   });
 }
 async function copyTurnCode() {
@@ -3709,6 +3717,7 @@ function renderSetup(st) {
     let input;
     if (typeof S[k] === "boolean") { input = el("input", { type: "checkbox", checked: S[k], disabled: locked }); input.onchange = () => setSetting(k, input.checked); }
     else if (k === "ghgRemoveAt") { input = el("span", { className: "seg" }, ...[["PROD", "News and income"], ["MAINT", "Maintenance"], ["UPGRADE", "Spending"]].map(([v, t]) => el("button", { type: "button", className: S[k] === v ? "on" : "", textContent: t, disabled: locked, onclick: () => setSetting(k, v) }))); }
+    else if (k === "upkeepPop") { input = el("span", { className: "seg" }, ...[["all", "All"], ["sqrt", "Square root"], ["per100M", "Per 100 million"]].map(([v, t]) => el("button", { type: "button", className: (S[k] || "all") === v ? "on" : "", textContent: t, disabled: locked, onclick: () => setSetting(k, v) }))); }
     else { input = el("input", { type: "number", value: S[k], disabled: locked }); input.onchange = () => setSetting(k, Math.floor(+input.value)); }
     return el("div", { className: "row" }, el("label", {}, input, " " + label), el("span", { className: src.startsWith("GAP") ? "gap" : "hint", textContent: src }));
   }));
@@ -3739,13 +3748,43 @@ async function openGameFile(f, text) {
     game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render(); toast("Opened " + f.name + ".");
   } catch (err) { alert(err.message); }
 }
+// The weighting app's export: each fact should carry its tokens as units. Some versions name it differently
+// (start, tokens, value...), and a missing or zero tradable leaves a country with nothing to trade on turn 1.
+// Copies a number found under another name into units, and lists the tradables that are still 0 or missing,
+// with the built-in number for each, so the dais can fill them.
+function fixWeighting(w) {
+  const built = DEFAULTS[period]?.countries || {}, zero = []; let renamed = 0;
+  const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(/,/g, "")));
+  for (const [c, x] of Object.entries(w.countries)) {
+    for (const k of ALL) {
+      const f = x.facts[k];
+      if (f !== null && typeof f !== "object" && Number.isFinite(num(f))) { x.facts[k] = { units: num(f) }; renamed++; continue; } // a bare number
+      if (!f) continue;
+      if (typeof f.units === "string" && Number.isFinite(num(f.units))) f.units = num(f.units); // "12" or "1,200"
+      if (!(num(f.units) > 0)) {
+        for (const alt of ["start", "tokens", "token", "value", "amount", "count", "n", "weighted", "score"]) if (num(f[alt]) > 0) { f.units = num(f[alt]); renamed++; break; }
+      }
+    }
+    for (const k of TRADABLE) {
+      const have = num(x.facts[k]?.units ?? x.start?.[k]), b = built[c]?.facts?.[k]?.units;
+      if (!(have > 0) && b > 0) zero.push({ c, k, built: b });
+    }
+  }
+  return { zero, renamed };
+}
 $("loadCfg").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     if (view.state.turn > 0) throw Error("The game has started. Start this class over first.");
     const w = JSON.parse(await f.text()); if (!w.countries) throw Error("This isn't a weighting app export.");
     for (const [c, x] of Object.entries(w.countries)) { if (!x.facts || !x.engineLevels) throw Error(c + " is missing facts or engine levels."); }
+    const gaps = fixWeighting(w);
+    if (gaps.zero.length) {
+      const list = gaps.zero.slice(0, 12).map((x) => x.c + " " + LABEL[x.k]).join(", ") + (gaps.zero.length > 12 ? " and " + (gaps.zero.length - 12) + " more" : "");
+      if (confirm(gaps.zero.length + " starting numbers in this file are 0 or missing (" + list + ").\n\nOK: fill those from the built-in numbers.\nCancel: keep them at 0.")) for (const x of gaps.zero) w.countries[x.c].facts[x.k] = { ...(w.countries[x.c].facts[x.k] || {}), units: x.built };
+    }
     game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
+    toast("Loaded " + f.name + (gaps.renamed ? ": read " + gaps.renamed + " numbers from other field names" : "") + ".");
   } catch (err) { alert(err.message); } e.target.value = "";
 };
 $("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; if (game.config.settings?.startTroops === undefined) { game.config.settings = { ...(game.config.settings || {}), startTroops: true }; engine = SunEngine.create(game.config); } save(); clearScan(); render(); } };

@@ -13,6 +13,7 @@ const SETTING_INFO = {
   crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
   landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
   demography: ["Demography: populations change each turn; population policies (Demographics tab)", "Dec 11 rule addition"],
+  upkeepPop: ["Population counted for maintenance", "All: Notes 70–71. Square root or per 100 million: Dec 11 balance option"],
   autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
   startTroops: ["Start with infantry from population", "Dec 11 (parent). Older games: Map → Troops → Place starting troops"],
 };
@@ -205,7 +206,7 @@ function turnCode() {
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
     mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
-    demog: engine.demogOf(st),
+    demog: engine.demogOf(st), upk: engine.settings.upkeepPop,
   });
 }
 async function copyTurnCode() {
@@ -1131,6 +1132,7 @@ function renderSetup(st) {
     let input;
     if (typeof S[k] === "boolean") { input = el("input", { type: "checkbox", checked: S[k], disabled: locked }); input.onchange = () => setSetting(k, input.checked); }
     else if (k === "ghgRemoveAt") { input = el("span", { className: "seg" }, ...[["PROD", "News and income"], ["MAINT", "Maintenance"], ["UPGRADE", "Spending"]].map(([v, t]) => el("button", { type: "button", className: S[k] === v ? "on" : "", textContent: t, disabled: locked, onclick: () => setSetting(k, v) }))); }
+    else if (k === "upkeepPop") { input = el("span", { className: "seg" }, ...[["all", "All"], ["sqrt", "Square root"], ["per100M", "Per 100 million"]].map(([v, t]) => el("button", { type: "button", className: (S[k] || "all") === v ? "on" : "", textContent: t, disabled: locked, onclick: () => setSetting(k, v) }))); }
     else { input = el("input", { type: "number", value: S[k], disabled: locked }); input.onchange = () => setSetting(k, Math.floor(+input.value)); }
     return el("div", { className: "row" }, el("label", {}, input, " " + label), el("span", { className: src.startsWith("GAP") ? "gap" : "hint", textContent: src }));
   }));
@@ -1161,13 +1163,43 @@ async function openGameFile(f, text) {
     game = g; game.config.period = period; engine = SunEngine.create(game.config); save(); render(); toast("Opened " + f.name + ".");
   } catch (err) { alert(err.message); }
 }
+// The weighting app's export: each fact should carry its tokens as units. Some versions name it differently
+// (start, tokens, value...), and a missing or zero tradable leaves a country with nothing to trade on turn 1.
+// Copies a number found under another name into units, and lists the tradables that are still 0 or missing,
+// with the built-in number for each, so the dais can fill them.
+function fixWeighting(w) {
+  const built = DEFAULTS[period]?.countries || {}, zero = []; let renamed = 0;
+  const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(/,/g, "")));
+  for (const [c, x] of Object.entries(w.countries)) {
+    for (const k of ALL) {
+      const f = x.facts[k];
+      if (f !== null && typeof f !== "object" && Number.isFinite(num(f))) { x.facts[k] = { units: num(f) }; renamed++; continue; } // a bare number
+      if (!f) continue;
+      if (typeof f.units === "string" && Number.isFinite(num(f.units))) f.units = num(f.units); // "12" or "1,200"
+      if (!(num(f.units) > 0)) {
+        for (const alt of ["start", "tokens", "token", "value", "amount", "count", "n", "weighted", "score"]) if (num(f[alt]) > 0) { f.units = num(f[alt]); renamed++; break; }
+      }
+    }
+    for (const k of TRADABLE) {
+      const have = num(x.facts[k]?.units ?? x.start?.[k]), b = built[c]?.facts?.[k]?.units;
+      if (!(have > 0) && b > 0) zero.push({ c, k, built: b });
+    }
+  }
+  return { zero, renamed };
+}
 $("loadCfg").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     if (view.state.turn > 0) throw Error("The game has started. Start this class over first.");
     const w = JSON.parse(await f.text()); if (!w.countries) throw Error("This isn't a weighting app export.");
     for (const [c, x] of Object.entries(w.countries)) { if (!x.facts || !x.engineLevels) throw Error(c + " is missing facts or engine levels."); }
+    const gaps = fixWeighting(w);
+    if (gaps.zero.length) {
+      const list = gaps.zero.slice(0, 12).map((x) => x.c + " " + LABEL[x.k]).join(", ") + (gaps.zero.length > 12 ? " and " + (gaps.zero.length - 12) + " more" : "");
+      if (confirm(gaps.zero.length + " starting numbers in this file are 0 or missing (" + list + ").\n\nOK: fill those from the built-in numbers.\nCancel: keep them at 0.")) for (const x of gaps.zero) w.countries[x.c].facts[x.k] = { ...(w.countries[x.c].facts[x.k] || {}), units: x.built };
+    }
     game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
+    toast("Loaded " + f.name + (gaps.renamed ? ": read " + gaps.renamed + " numbers from other field names" : "") + ".");
   } catch (err) { alert(err.message); } e.target.value = "";
 };
 $("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; if (game.config.settings?.startTroops === undefined) { game.config.settings = { ...(game.config.settings || {}), startTroops: true }; engine = SunEngine.create(game.config); } save(); clearScan(); render(); } };

@@ -79,9 +79,10 @@ function project() {
   let maint = null;
   const ph = phase();
   if (ph !== "SPEND" && ph !== "OVER") {
-    const owed = median(l) * (me.pop || 0);
+    const upPop = SunEngine.upkeepScale(me.pop || 0, board()?.upk);
+    const owed = median(l) * upPop;
     const r = maintDraw(owed, Math.max(0, h.F), Math.max(0, h.G));
-    maint = { owed, pay: r.pay, ok: r.ok, pop: me.pop, med: median(l) };
+    maint = { owed, pay: r.pay, ok: r.ok, pop: me.pop, upPop, med: median(l) };
     h.F -= r.pay.F; h.G -= r.pay.G;
     // Same as the dais: running out puts the country in crisis, which halves its tokens once (not Manpower or Land use).
     if (!r.ok && !me.crisis) for (const k of ALL) if (settings.crisisHalvesWL || (k !== "W" && k !== "L")) h[k] = Math.floor(h[k] / 2);
@@ -201,7 +202,7 @@ function renderHold() {
   const neg = ALL.filter((k) => p.h[k] < 0);
   box.replaceChildren(
     el("div", { className: "msg " + (m.ok ? "info" : "bad") },
-      el("b", { textContent: "Maintenance (upkeep): " + m.owed }), el("span", { className: "hint", textContent: " = median engine level " + m.med + " × population " + m.pop }), el("br"),
+      el("b", { textContent: "Maintenance (upkeep): " + m.owed }), el("span", { className: "hint", textContent: " = median engine level " + m.med + " × population " + (m.upPop !== m.pop ? m.upPop + " (" + (board()?.upk === "sqrt" ? "square root of " : "per 100 million, from ") + m.pop + ")" : m.pop) }), el("br"),
       m.ok ? "After your trades, the dais will take " + words(m.pay) + "." : "⚠ You can't pay it. After your trades you'd have " + p.afterTrades.F + " Food and " + p.afterTrades.G + " goods; the dais takes them in turn, so you'd run out and go into crisis" + (p.now.crisis ? "." : ", which halves your tokens (the After column shows that). Trade for more Food or goods.")),
     ...(neg.length ? [el("div", { className: "msg bad", textContent: "Your plan spends more " + neg.map((k) => LABEL[k]).join(" and ") + " than you'll have." })] : []));
 }
