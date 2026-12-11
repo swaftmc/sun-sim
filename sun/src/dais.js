@@ -1235,14 +1235,11 @@ function snapshot(why) {
 }
 
 // ---------- notes (Dec 11): the dais's own notes and AI notes, saved in the game file ----------
-var noteFilter = "all"; // var: render() can run before this line
 const noteC = () => $("noteC").value || "";
 function renderNotes(st) {
   if (!$("noteList")) return;
   const notes = game.notes || [];
-  const turns = [...new Set(notes.map((n) => n.turn))].sort((a, b) => b - a);
-  $("noteFilter").replaceChildren(...[["all", "All"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
-  const show = notes.filter((n) => noteFilter === "all" || "t" + n.turn === noteFilter).slice().reverse();
+  const show = notes.slice().reverse(); // one plain list, newest first
   $("noteList").replaceChildren(...(show.length ? show.map((n) => {
     const text = el("div", { style: "white-space:pre-wrap", textContent: n.text });
     return el("div", { className: "box", style: "margin:8px 0" },

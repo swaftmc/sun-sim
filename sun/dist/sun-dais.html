@@ -449,7 +449,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         <div class="row"><label>About <span class="pick" id="noteC"></span></label> <button class="go" id="noteAdd" type="button">Add note</button></div>
       </div>
       <div>
-        <div class="row"><h2 style="margin:0">Notes</h2> <span class="grow"></span> <span class="seg" id="noteFilter"></span></div>
+        <h2 style="margin:0">Notes</h2>
         <div id="noteList"></div>
       </div>
     </div>
@@ -3945,14 +3945,11 @@ function snapshot(why) {
 }
 
 // ---------- notes (Dec 11): the dais's own notes and AI notes, saved in the game file ----------
-var noteFilter = "all"; // var: render() can run before this line
 const noteC = () => $("noteC").value || "";
 function renderNotes(st) {
   if (!$("noteList")) return;
   const notes = game.notes || [];
-  const turns = [...new Set(notes.map((n) => n.turn))].sort((a, b) => b - a);
-  $("noteFilter").replaceChildren(...[["all", "All"], ...turns.map((t) => ["t" + t, "Turn " + t])].map(([v, t]) => el("button", { type: "button", className: noteFilter === v ? "on" : "", textContent: t, onclick: () => { noteFilter = v; renderNotes(view.state); } })));
-  const show = notes.filter((n) => noteFilter === "all" || "t" + n.turn === noteFilter).slice().reverse();
+  const show = notes.slice().reverse(); // one plain list, newest first
   $("noteList").replaceChildren(...(show.length ? show.map((n) => {
     const text = el("div", { style: "white-space:pre-wrap", textContent: n.text });
     return el("div", { className: "box", style: "margin:8px 0" },
