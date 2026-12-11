@@ -6,14 +6,15 @@
 //   edits: { regions: { ISO: { label, holder } }, markers: [{ id, x, y, type, label, owner }], areas: [{ id, pts, label, owner }] },
 //   onMap(x, y), onMarker(m), onArea(a), dragMarkers: bool, onMarkerMove(m, x, y), draft: [[x, y], …],
 //   provinces: bool (draw the smaller states from SUN_PROVINCES), mil: { o: { prov: owner }, u: [units] },
-//   onProv(p), selProv, targetProv, onUnit(u), selUnit, unitCls(u)
+//   onProv(p), selProv, targetProv, onUnit(u), selUnit, unitCls(u), cities: bool (default true: draw SUN_CITIES)
 // })
+// Land outside the game (bg, and game-map countries not in codes) is drawn grey and can't be clicked.
 // Units may be { id, c, prov, n, type } or the turn code's compact [c, prov, n, type].
 (function (root) {
   const NS = "http://www.w3.org/2000/svg";
   const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
   const DOT = new Set(["FSM", "ISR", "CUB"]); // too small to click: a round marker on top
-  const LAND = "#8fdc5a", BORDER = "#2d5a1f";
+  const LAND = "#8fdc5a", BORDER = "#2d5a1f", OFF = "#8b8f86", OFF_BORDER = "#5d6158";
   const MARKERS = {
     capital: ["★", "Capital"], city: ["🏙️", "City"], base: ["🛡️", "Military base"], army: ["⚔️", "Army"], fleet: ["⚓", "Fleet"],
     air: ["✈️", "Airfield"], factory: ["🏭", "Industry"], oil: ["🛢️", "Oil"], mine: ["⛏️", "Mine"], farm: ["🌾", "Farmland"],
@@ -34,8 +35,11 @@
     for (let x = 50; x < M.w; x += 50) grat.append(mk("line", { x1: x, y1: 0, x2: x, y2: M.h }));
     for (let y = 50; y < M.h; y += 50) grat.append(mk("line", { x1: 0, y1: y, x2: M.w, y2: y }));
     svg.append(grat);
-    svg.append(mk("path", { d: M.bg, class: "land", fill: o.bgFill || LAND, stroke: BORDER }));
+    svg.append(mk("path", { d: M.bg, class: "land off", fill: o.bgFill || OFF, stroke: OFF_BORDER }));
+    const inGame = new Set(codes);
+    for (const [c, x] of Object.entries(M.countries)) if (!inGame.has(c)) svg.append(mk("path", { d: x.d, class: "land off", fill: o.bgFill || OFF, stroke: OFF_BORDER }));
     const labels = mk("g", { class: "labels" }), over = mk("g", { class: "over" });
+    const capOf = {}; if (o.cities !== false) for (const t of root.SUN_CITIES?.cities || []) if (t.cap) capOf[t.c] = t;
     for (const c of codes) {
       const x = M.countries[c]; if (!x) continue;
       const g = mk("g", { class: "ctry" + (c === o.selected ? " sel" : "") + (c === o.mine ? " mine" : ""), tabindex: o.onPick ? 0 : null, "data-c": c });
@@ -50,9 +54,16 @@
       const custom = regions[c]?.label;
       const label = custom || (o.label ? o.label(c) : c);
       if (label) {
-        const tx = mk("text", { x: x.c[0], y: x.c[1] + (DOT.has(c) ? -11 : 4), class: "lbl" + (c === o.mine ? " mine" : "") });
+        let ly = x.c[1] + (DOT.has(c) ? -11 : 4);
+        const cap = !DOT.has(c) && capOf[c]; // keep the country's name off its capital's star and name
+        if (cap && Math.abs(cap.x - x.c[0]) < 16 && cap.y + 9 > ly - 9 && cap.y - 4 < ly + 2) { // above or below it, nearest first, not onto a neighbour's name
+          const free = (y) => !codes.some((d) => d !== c && M.countries[d] && Math.abs(M.countries[d].c[0] - x.c[0]) < 22 && Math.abs(M.countries[d].c[1] + (DOT.has(d) ? -11 : 4) - y) < 11);
+          const opts = [cap.y - 6, cap.y + 18].sort((a, b) => Math.abs(a - ly) - Math.abs(b - ly)).filter(free);
+          if (opts.length) ly = opts[0];
+        }
+        const tx = mk("text", { x: x.c[0], y: ly, class: "lbl" + (c === o.mine ? " mine" : "") });
         tx.textContent = label; labels.append(tx);
-        if (held && held !== c) { const h = mk("text", { x: x.c[0], y: x.c[1] + 15, class: "lbl held" }); h.textContent = "held by " + held; labels.append(h); }
+        if (held && held !== c) { const h = mk("text", { x: x.c[0], y: ly + 11, class: "lbl held" }); h.textContent = "held by " + held; labels.append(h); }
       }
       const b = o.badge ? o.badge(c) : null;
       if (b) {
@@ -74,7 +85,6 @@
         if (o.onProv) g.addEventListener("click", (e) => { if (svg._dragged) return; e.stopPropagation(); o.onProv(p, own); });
         pg.append(g);
         if (taken) { const h = mk("text", { x: p.x, y: p.y + 3, class: "lbl provown" }); h.textContent = own; plbl.append(h); }
-        if (p.cap) { const s2 = mk("text", { x: p.x, y: p.y - 5, class: "capstar" }); s2.textContent = "★"; plbl.append(s2); }
       }
       svg.append(pg); over.append(plbl);
     }
@@ -89,6 +99,8 @@
       over.append(g);
     }
     svg.append(over, labels);
+    const C = root.SUN_CITIES; // above the country names, so a capital's name is never hidden under its country's
+    if (C && o.cities !== false) svg.append(cityLayer(C.cities.filter((t) => inGame.has(t.c)), o));
     const pins = mk("g", { class: "pins" });
     for (const m of E.markers || []) {
       const [icon, kind] = MARKERS[m.type] || MARKERS.note;
@@ -143,6 +155,34 @@
     host.replaceChildren(zoomButtons(host, svg));
     return svg;
   }
+  // Cities: a small block of houses sized by population, the capital a star that is always the biggest in its
+  // country. Names: capitals once zoomed in a little, every city when zoomed in further (see sizeUnits).
+  function cityLayer(list, o) {
+    const g = mk("g", { class: "cities" }), size = (t) => Math.max(1.3, Math.min(3, 1.3 + 0.75 * Math.log10(Math.max(1, t.pop / 2e5))));
+    const top = {}; for (const t of list) if (!t.cap) top[t.c] = Math.max(top[t.c] || 0, size(t));
+    const caps = {}; for (const t of list) if (t.cap) caps[t.c] = t;
+    for (const t of list.slice().sort((a, b) => !!a.cap - !!b.cap || a.pop - b.pop)) {
+      const r = t.cap ? Math.max(3.4, (top[t.c] || 0) * 1.3) : size(t);
+      const c = mk("g", { class: "city" + (t.cap ? " cap" : ""), "data-x": t.x, "data-y": t.y, "data-r": r, transform: "translate(" + t.x + "," + t.y + ")" });
+      if (t.cap) {
+        c.append(mk("circle", { r: r * 0.95, class: "urb" }));
+        c.append(mk("path", { d: star(r * 0.8), class: "star" }));
+      } else { // three to five little blocks, like a town seen from above
+        const b = r * 0.48, n = t.pop > 2e6 ? 5 : t.pop > 5e5 ? 4 : 3;
+        const at = [[-0.55, -0.5], [0.45, -0.6], [-0.1, 0.45], [0.75, 0.35], [-0.95, 0.35]];
+        for (let i = 0; i < n; i++) c.append(mk("rect", { x: at[i][0] * r - b / 2, y: at[i][1] * r - b / 2, width: b, height: b, rx: b * 0.18, class: "blk" }));
+      }
+      const cp = !t.cap && caps[t.c], side = cp && Math.hypot(cp.x - t.x, cp.y - t.y) < 8; // next to the capital: name on the side away from it
+      const l = side ? mk("text", { x: (cp.x > t.x ? -1 : 1) * (r + 1.2), y: 1.6, class: "cname", style: "text-anchor:" + (cp.x > t.x ? "end" : "start") }) : mk("text", { y: r + (t.cap ? 4.6 : 3.6), class: "cname" });
+      l.textContent = t.n; c.append(l);
+      g.append(c);
+    }
+    return g;
+  }
+  function star(R) {
+    let d = ""; for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i - Math.PI / 2, q = i % 2 ? R * 0.45 : R; d += (i ? "L" : "M") + (q * Math.cos(a)).toFixed(2) + "," + (q * Math.sin(a)).toFixed(2); }
+    return d + "Z";
+  }
   // Battalions from the engine ({ id, c, prov, n, type }), the turn code's string ("USA-3:4,RUS-1:2@USA") or older arrays.
   function units(mil) {
     const u = mil && mil.u; if (!u) return [];
@@ -152,6 +192,11 @@
   // Battalion chips keep about the same size on screen as you zoom in, so they don't cover the provinces.
   function sizeUnits(svg, w) {
     const k = Math.max(0.22, Math.min(1, w / root.SUN_MAP.w * 1.5));
+    // cities grow a little on screen as you zoom in, but much slower than the map
+    const kc = Math.pow(w / root.SUN_MAP.w, 0.5);
+    svg.style.setProperty("--lk", Math.pow(w / root.SUN_MAP.w, 0.45).toFixed(3)); // country names too, so they don't cover the cities
+    for (const g of svg.querySelectorAll(".city")) g.setAttribute("transform", "translate(" + g.dataset.x + "," + g.dataset.y + ") scale(" + kc.toFixed(3) + ")");
+    svg.classList.toggle("near", w < 330);
     for (const g of svg.querySelectorAll(".units:not(.agg) .unit")) { const x = +g.dataset.x, y = +g.dataset.y, i = +g.dataset.k; g.setAttribute("transform", "translate(" + x + "," + (y + (9 + (i - 1) * 11) * k) + ") scale(" + k + ")"); }
   }
   function toMap(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.round(q.x), Math.round(q.y)]; }
