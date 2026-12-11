@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUN Delegation Planner</title>
+<link rel="stylesheet" href="sun.css">
+<style>
+.now { max-width:1240px; margin:14px auto 0; padding:0 16px; }
+.nowbox { display:flex; gap:14px; align-items:center; background:#fff; border:1px solid var(--line); border-left:6px solid var(--accent2); border-radius:var(--radius); padding:12px 16px; box-shadow:var(--shadow); }
+.nowbox.need { border-left-color:#e0a100; background:#fffbea; }
+.nowbox.over { border-left-color:var(--bad); }
+.nowbox .what { flex:1; }
+.nowbox .what b.big { font-size:17px; display:block; margin-bottom:2px; }
+.nowbox .codeinfo { font-size:12.5px; color:var(--muted); text-align:right; }
+.layout { display:grid; grid-template-columns:340px 1fr; gap:16px; padding:14px 16px; max-width:1240px; margin:auto; align-items:start; }
+@media (max-width:900px) { .layout { grid-template-columns:1fr; } .top .steps { order:5; } }
+.me { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.me .flag { font-size:40px; } .me .flag.code { font-size:13px; padding:8px 6px; }
+.me .name { font-size:20px; font-weight:800; line-height:1.15; }
+.me .sub { color:var(--muted); font-size:13px; }
+.hold td { padding:4px 6px; }
+.hold .after { font-weight:800; }
+.hold .up { color:var(--ok); } .hold .down { color:var(--bad); }
+.hold .lv { color:var(--muted); font-size:12.5px; text-align:right; white-space:nowrap; }
+.maint { margin-top:8px; }
+.plan { list-style:none; margin:0; padding:0; }
+.plan li { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:6px 0; display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:start; background:#fff; }
+.plan li .k { font-size:11px; font-weight:800; letter-spacing:.06em; color:var(--muted); text-transform:uppercase; }
+.plan li .s { font-size:14px; grid-column:1; }
+.plan li .x { grid-row:1 / span 2; grid-column:2; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.plan li.done { background:#f6fbf7; border-color:#cfe7d7; }
+.plan li.bad { background:#fff7f6; border-color:#efc6c1; }
+.sendbar { margin-top:10px; }
+.sendbar .btn.big { width:100%; }
+.pane[hidden] { display:none; }
+.give-get { width:100%; }
+.give-get td { padding:5px 4px; }
+.give-get th { text-align:center; }
+.give-get td.c { text-align:center; }
+.give-get .have { font-size:12px; color:var(--muted); }
+.partner { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; padding:8px 0; }
+.mirror { background:var(--soft); border-radius:10px; padding:10px 12px; margin-top:10px; font-size:14px; }
+.mirror b { font-size:15px; }
+.engines { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+.engines button { text-align:left; border:2px solid transparent; border-radius:12px; padding:9px 11px; color:#111; }
+.engines button[aria-pressed=true] { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; }
+.engines .lvl { font-size:24px; font-weight:800; display:block; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.seg button { border:0; background:#fff; padding:7px 14px; font-weight:600; border-right:1px solid var(--line); }
+.seg button:last-child { border-right:0; }
+.seg button[aria-pressed=true] { background:var(--ink); color:#fff; }
+.checks { margin:10px 0 0; }
+.addbar { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+.world { display:grid; grid-template-columns:1fr 260px; gap:14px; }
+@media (max-width:1100px) { .world { grid-template-columns:1fr; } }
+.info .flag { font-size:30px; }
+#worldTbl { font-size:13px; margin-top:12px; table-layout:fixed; width:100%; }
+#worldTbl td, #worldTbl th { white-space:nowrap; padding:4px 3px; }
+#worldTbl .cn { width:26%; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl th.rcol { text-align:center; } #worldTbl th.rcol .rc { display:block; padding:2px 0; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+#worldTbl td.rcol { text-align:center; }
+#worldTbl td.rcol span { display:block; border-radius:6px; padding:2px 0; background:color-mix(in srgb, var(--t) 28%, #fff); font-variant-numeric:tabular-nums; font-weight:600; }
+#worldTbl th.lv, #worldTbl td.lv { width:4.2%; } #worldTbl td.lv span { background:#f1f4f3; font-weight:500; color:var(--muted); }
+.infotbl td:first-child { width:60%; } .infotbl td.n { text-align:right; font-weight:700; }
+#worldTbl tr.mine td { background:#f0f8e2; font-weight:700; }
+#worldTbl tr.crisis td:first-child { color:var(--bad); }
+.sendhelp { margin-top:10px; }
+.say { max-width:1240px; margin:10px auto 0; padding:0 16px; }
+.say div { background:#112d40; color:#fff; border-radius:12px; padding:10px 16px; font-weight:600; display:flex; gap:10px; align-items:center; }
+.say .btn { color:var(--ink); }
+.layout > * { min-width:0; }
+#mapBy { flex-wrap:wrap; }
+.roomask { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:12px; }
+.roomin { font:800 22px ui-monospace, Menlo, Consolas, monospace; letter-spacing:.08em; width:9.5em; padding:4px 8px; border:2px solid var(--line); border-radius:8px; text-transform:lowercase; }
+.roomask.ok .roomin { border-color:#3dbb52; }
+.livechip b { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.04em; }
+.qr svg { width:220px; height:auto; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; display:block; margin-top:6px; }
+.treqwrap { max-width:1240px; margin:10px auto 0; padding:0 16px; }
+.treqwrap[hidden] { display:none; }
+.treqs { border-left:6px solid #e0a100; }
+.treqs h2 { margin-top:0; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+.treq { display:flex; gap:12px; align-items:flex-start; border-top:1px solid var(--line); padding:10px 0 4px; }
+.treq .flag { font-size:32px; line-height:1; } .treq .flag.code { font-size:13px; padding:6px 5px; }
+.treq .terms { font-size:15px; margin:2px 0; }
+.treq .acts { display:flex; gap:8px; flex-shrink:0; }
+.hold input { width:4.2em; padding:2px 4px; border:1px solid var(--line); border-radius:6px; text-align:right; }
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="pillbtn" id="guideBtn" type="button" title="How to play">? Help</button>
+  <div class="brand">SUN<small>Delegation Planner</small></div>
+  <ol class="steps" id="steps" aria-label="Turn phases"></ol>
+  <span class="sp"></span>
+  <button class="livechip" id="liveChip" type="button" title="Live link"></button>
+  <span id="turnTop" class="num" style="font-size:13px"></span>
+  <span class="ghg" title="Greenhouse gas. If it reaches the limit, everyone loses."><span>Greenhouse gas</span> <b id="ghgNum" class="num">–</b> <span id="ghgMax">/ 750</span> <span class="meter" id="ghgMeter"><i></i></span></span>
+</header>
+
+<div class="now"><div class="nowbox" id="nowBox">
+  <div class="what" id="nowText"></div>
+  <div class="codeinfo" id="codeInfo"></div>
+  <button class="btn primary" id="pasteBtn" type="button">Paste turn code</button>
+</div>
+<div id="pasteArea" hidden class="card" style="margin-top:10px">
+  <b>Paste the turn code here</b> <span class="hint">(click in the box, then press Ctrl+V)</span>
+  <textarea class="code" id="codeIn" rows="3" placeholder='{"app":"sun-turn",…}'></textarea>
+  <div id="codeErr"></div>
+</div></div>
+
+<div class="say" id="say" hidden></div>
+<div class="treqwrap" id="treqBox" hidden></div>
+<div class="layout">
+  <aside>
+    <section class="card">
+      <div class="me" id="me"></div>
+    </section>
+    <section class="card">
+      <h2 style="display:flex;justify-content:space-between;align-items:baseline">My resources <span class="hint" id="holdNote"></span></h2>
+      <table class="hold"><thead><tr><th></th><th class="n" style="text-align:right">Now</th><th class="n" style="text-align:right" id="afterHead">After plan</th><th style="text-align:right">Engine</th></tr></thead><tbody id="holdRows"></tbody></table>
+      <div class="maint" id="maintBox"></div>
+      <label class="row hint"><input type="checkbox" id="editMine"> Let me change these for my own records</label>
+      <p class="hint" id="editHint" hidden>Your own changes stay on this laptop only. The dais's numbers are always the real ones, and the next turn code replaces your changes.</p>
+    </section>
+    <section class="card" id="liveCard" hidden>
+      <h2>Live link</h2>
+      <div id="liveBody"></div>
+    </section>
+    <section class="card">
+      <h2 style="display:flex;justify-content:space-between;align-items:baseline">My plan this turn <span class="hint" id="planCount"></span></h2>
+      <ul class="plan" id="plan"></ul>
+      <p class="hint" id="planEmpty">Nothing yet. Add trades, upgrades or a directive from the tabs on the right.</p>
+      <div class="sendbar">
+        <button class="btn big go" id="sendBtn" type="button">Send to the dais</button>
+        <div class="sendhelp" id="sendHelp"></div>
+      </div>
+    </section>
+  </aside>
+
+  <main class="card">
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+
+    <div class="pane" id="pane-TRD">
+      <h2>Trade</h2>
+      <p class="hint">Agree on a trade out loud first. Then you and your partner each add the <b>same trade</b> here, the other way around. The dais completes it when both of you have sent it.</p>
+      <div class="partner" id="trdPartner"></div>
+      <div id="trdPickWrap"><div class="cgrid" id="trdPick"></div></div>
+      <div id="trdForm" hidden>
+        <table class="give-get"><thead><tr><th style="text-align:left">Resource</th><th>I give</th><th>I get</th></tr></thead><tbody id="trdRows"></tbody></table>
+        <div class="mirror" id="trdMirror"></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-UPG" hidden>
+      <h2>Upgrade an engine</h2>
+      <p class="hint">An engine makes that resource every turn. Each new level costs that level squared, paid with the engine's two inputs, at least 1 of each. You can raise <span id="upgMax">2</span> levels per turn in total. Upgrades happen in Spending.</p>
+      <div class="engines" id="upgEng"></div>
+      <div class="row" style="margin-top:12px"><b>Raise by</b> <span class="seg" id="upgBy"></span> <span id="upgCost" class="grow"></span></div>
+      <table class="give-get" style="max-width:420px"><tbody id="upgRows"></tbody></table>
+    </div>
+
+    <div class="pane" id="pane-DIR" hidden>
+      <h2>Directive <span class="hint">(optional, one per turn)</span></h2>
+      <p class="hint">Any special move: a space mission, carbon capture, aid, a military action. Describe it and commit resources. The dais rules on it in Spending. Success: the resources are used up. Failure: you get half back.</p>
+      <label><b>What do you want to do?</b><textarea id="dirSay" rows="3" style="width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:8px" maxlength="400" placeholder="Example: Launch a weather satellite with Japan to warn farmers about droughts."></textarea></label>
+      <details id="atkOrder" class="card" style="margin:10px 0;padding:8px 12px">
+        <summary><b>⚔ Attack order on the map</b> <span class="hint">(optional: pick one of your battalions and a province to take)</span></summary>
+        <p class="hint" id="atkOrderHint">Click your battalion's province, then the province you want to take.</p>
+        <div id="dirMap"></div>
+        <div class="row" id="atkOrderRow"></div>
+      </details>
+      <h3>Teaming up with <span class="hint">(optional, click to add or remove)</span></h3>
+      <div class="cgrid" id="dirPick"></div>
+      <h3>Resources I commit</h3>
+      <table class="give-get" style="max-width:420px"><tbody id="dirRows"></tbody></table>
+    </div>
+
+    <div class="pane" id="pane-OFR" hidden>
+      <h2>Offering to a SUN resolution</h2>
+      <p class="hint">Offer resources toward a resolution. Offered resources leave the game when the dais applies them, whether it passes or not.</p>
+      <div class="row"><b>Resolution</b> <span class="seg" id="ofrRes"></span> <span class="hint" id="ofrNone"></span></div>
+      <table class="give-get" style="max-width:420px"><tbody id="ofrRows"></tbody></table>
+    </div>
+
+    <div class="pane" id="pane-WLD" hidden>
+      <div class="row" style="margin-top:0"><h2 style="margin:0">The world</h2> <span class="grow"></span> <span class="hint">Color by</span> <span class="seg" id="mapBy"></span></div>
+      <div class="world">
+        <div><div id="map"></div><div class="legend" id="mapLegend"></div></div>
+        <div class="card info" id="mapInfo"><p class="hint">Click a country on the map.</p></div>
+      </div>
+      <table class="tbl" id="worldTbl"></table>
+    </div>
+
+    <div class="pane" id="pane-DEM" hidden></div>
+
+    <div id="actionArea">
+      <div class="checks" id="checks"></div>
+      <div class="addbar"><button class="btn primary big" id="addBtn" type="button">Add to my plan</button> <span class="hint" id="addHint"></span></div>
+    </div>
+  </main>
+</div>
+<footer>Works offline. This page only sends what you choose to send: over the class live link when it's on, or through the class Form. Saved in this browser.
+  <span class="filerow"><button class="btn link" id="saveFile" type="button">Save my planner (JSON)</button> · <label class="btn link" style="cursor:pointer">Load planner file <input type="file" id="loadFile" accept=".json,application/json" hidden></label></span></footer>
+
+<div class="overlay" id="pickBox" hidden role="dialog" aria-label="Pick your country"><div class="box">
+  <div class="roomask">
+    <h2 style="margin:0 0 4px">1. Dais code</h2>
+    <div class="row"><input id="roomIn" class="roomin" autocomplete="off" spellcheck="false" placeholder="abcd-efgh" aria-label="Dais code"> <button class="btn" id="roomGo" type="button">Connect</button> <span class="hint" id="roomNote">It's on the board. Your teacher's dais shows it at the top.</span></div>
+  </div>
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">2. Which country are you?</h2> <span class="seg" id="period"></span></div>
+  <p class="hint">Click your own country. Your name is under it.</p>
+  <div class="cgrid" id="countryPick"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="pickCancel" type="button">Cancel</button></div>
+</div></div>
+
+<div class="overlay" id="guide" hidden role="dialog" aria-label="How to use the Planner"><div class="box">
+  <h2>How to use your Delegation Planner</h2>
+  <p>You run your country's economy. Each turn is five years, and the game lasts 9 turns. Represent your country as well as you can with the land, people and resources it really has.</p>
+  <h3>Every turn, four steps</h3>
+  <ol>
+    <li><b>Connect.</b> Type the <b>Dais code</b> from the board when the Planner asks (or press the live button at the top). Your numbers then arrive by themselves every turn. If the live link can't get through, your teacher posts a code in Teams instead: copy it and press <b>Ctrl+V</b> anywhere here.</li>
+    <li><b>Plan.</b> Use the tabs to add trades, upgrades, a directive or an offering to <b>My plan</b>. The Planner checks each one against the rules and shows your resources after the plan.</li>
+    <li><b>Send.</b> Press <b>Send to the dais</b>. Connected, it goes straight to the dais. If not, the class Form opens with your plan already filled in: press <b>Submit</b> in the Form.</li>
+    <li><b>Check.</b> When the dais applies your plan, each action in My plan shows <span class="tag ok">Done</span>, <span class="tag warn">Waiting for partner</span> or <span class="tag bad">Not applied</span>.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul class="hint" style="font-size:14px;padding-left:20px">
+    <li><b>Trades</b> need both partners to send the same trade, the other way around. With the live link on, your trade goes to your partner as a request: they press <b>Accept</b> and the dais gets both halves.</li>
+    <li><b>Maintenance</b> happens by itself after Trading. The dais takes Food, then goods, then Food… until your bill is paid. If you run out, your country goes into <b>crisis</b>: you lose half your tokens once, and your engines make half as much for a while.</li>
+    <li><b>Manpower and Land use</b> refill every turn and can't be traded. Spending all your Land use 2 turns in a row causes an environmental disaster.</li>
+    <li><b>Greenhouse gas</b> is in the top corner. Food and goods used for maintenance add to it. If it reaches the limit, <b>everyone loses</b>.</li>
+    <li>You can send more than once. The dais never applies the same action twice.</li>
+  </ul>
+  <button class="btn primary" id="guideClose" type="button">Got it</button>
+</div></div>
+
+<script src="store.js"></script>
+<script src="data.js"></script>
+<script src="demog.js"></script>
+<script src="engine.js"></script>
+<script src="codes.js"></script>
+<script src="map-data.js"></script>
+<script src="provinces-data.js"></script>
+<script src="cities-data.js"></script>
+<script src="mil-geo-data.js"></script>
+<script src="map.js"></script>
+<script src="net.js"></script>
+<script src="qrcode.js"></script>
+<script>
+// If the class Form link is fixed for the whole year, it can also be written here. The turn code's link wins.
+const CONFIG = { FORM_LINK: "" };
+</script>
+<script src="planner.js"></script>
+<script src="demog-ui.js"></script>
+<script src="planner-demog.js"></script>
+</body>
+</html>
