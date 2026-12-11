@@ -106,6 +106,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
         </div>
         <div class="row"><label><input type="checkbox" id="autoApply"> Apply new codes as soon as they come in, and again after each Next phase</label></div>
         <div id="inboxSum"></div>
+        <div id="liveDrops"></div>
         <div class="row"><button class="go" id="applyBtn" type="button" disabled>Apply ready codes</button> <span class="hint" id="applyHint"></span></div>
         <div class="box" id="offersBox" hidden>
           <h2>Trades waiting for the partner</h2>
@@ -208,6 +209,7 @@ pre { white-space:pre-wrap; font:12px ui-monospace, Menlo, monospace; background
           <p class="hint">Sends the turn code to every Planner the moment it changes, and brings students' plans straight into the Inbox, through five public relays at once (EMQX, Nostr, PubNub, a WebTorrent tracker, ntfy.sh). If none get through, the Form and Teams still work as before.</p>
           <div class="row"><button class="go" id="liveToggle" type="button"></button> <span class="hint">Class key:</span> <b class="num" id="liveKey"></b> <button class="light" id="liveNewKey" type="button">New key</button></div>
           <div id="liveList"></div>
+          <div id="liveDropsSetup"></div>
           <p class="hint">Planners join by themselves when they paste one turn code from Teams (the key is inside it), or they can type the class key on their Planner.</p>
           <h3>Message to every Planner</h3>
           <div class="row"><input id="sayIn" class="grow" placeholder="e.g. Trading closes in 2 minutes"> <button class="light" id="sayBtn" type="button">Send</button></div>
