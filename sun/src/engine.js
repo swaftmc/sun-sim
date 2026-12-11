@@ -28,6 +28,8 @@
     landRule: true,               // Tillotson, Dec 9: allowed, but spending all Land use 2 turns in a row causes a crisis
     autoMaint: true,              // Note A8: the dais draws maintenance itself, Food then goods, alternating
     enforcePhases: true,
+    demography: true,             // Dec 11 (parent): populations change each turn (demog.js); policies change them
+    yearsPerTurn: 5,              // the rules: each turn stands for five years (also the AI judge text)
   };
 
   // Note A8: draw Food, goods, Food, goods… one unit at a time until the cost is paid. When one runs out, the rest
@@ -99,6 +101,12 @@
     const S = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
     const codes = Object.keys(config.countries);
     const cname = (c) => config.countries[c]?.name || c;
+    // Demography (Dec 11, parent's rule addition): each new turn every country ages one year (births, deaths,
+    // migration, active population policies). Maintenance population tokens and the Manpower refill follow
+    // population and working age relative to the start, so nothing changes until a turn has passed.
+    const Dm = S.demography ? (root.SunDemog || (typeof require !== "undefined" ? require("./demog.js") : null)) : null;
+    const dStart = {}, pTok0 = {}, wTok0 = {};
+    if (Dm) for (const c of codes) { const f = config.countries[c].facts || {}; dStart[c] = Dm.start(c, f); pTok0[c] = f.P?.units != null ? Math.floor(f.P.units) : null; wTok0[c] = Math.max(0, Math.floor(f.W?.units ?? f.W?.start ?? 0)); }
 
     function initial() {
       const st = { turn: 0, phase: "SETUP", ghg: S.ghgStart, lost: false, usedSlips: {}, matched: {}, resolutions: {}, directives: {}, offers: {}, notes: [], countries: {}, units: [], provOwner: {}, unitSeq: 0 };
@@ -108,6 +116,7 @@
         const levels = {}; for (const k of Object.keys(ENGINES)) levels[k] = Math.min(S.maxLevel, Math.max(1, Math.floor(cc.engineLevels?.[k] || 1)));
         st.countries[c] = { hold, levels, refill: { W: hold.W, L: hold.L }, crisis: 0, causes: {}, crisisLog: [], owed: 0, paid: null, raised: 0, directive: null, landAllSpent: [] };
       }
+      if (Dm) { st.demog = {}; for (const c of codes) st.demog[c] = { ...dStart[c], policies: [] }; }
       return st;
     }
 
@@ -214,16 +223,38 @@
       if (st.ghg >= S.ghgLimit && !st.lost) { st.lost = true; st.notes.push("Greenhouse gas reached " + st.ghg + ". Everyone loses (Notes 89, 95, A7)."); }
     }
 
+    function syncPop(st, c) { // tokens follow the people (see Dm above)
+      const d = st.demog[c], x = st.countries[c]; if (!d || !dStart[c].pop || !dStart[c].wa) return;
+      const t = Dm.tokens(d, dStart[c], pTok0[c] ?? 0, wTok0[c]);
+      if (pTok0[c] != null) x.popTok = t.P;
+      if (wTok0[c] > 0) x.refill.W = Math.max(1, t.W);
+    }
+    // A policy is paid for when adopted, then again each new turn right after income. Unpaid: it lapses.
+    const canPay = (x, cost) => Object.entries(cost).every(([k, n]) => x.hold[k] >= n);
+    function demogYear(st) { for (const c of codes) { const d = st.demog?.[c]; if (d) { let x = d; for (let y = 0; y < Math.max(1, S.yearsPerTurn || 1); y++) x = Dm.step(c, x, d.policies); st.demog[c] = x; syncPop(st, c); } } }
+    function demogPay(st) {
+      for (const c of codes) {
+        const d = st.demog?.[c], x = st.countries[c]; if (!d) continue;
+        d.policies = d.policies.filter((id) => {
+          const cost = Dm.costOf(id);
+          if (canPay(x, cost)) { for (const [k, n] of Object.entries(cost)) x.hold[k] -= n; return true; }
+          st.notes.push(cname(c) + " couldn't pay for " + Dm.POLICY[id].name + " (" + amountsText(cost) + "), so the policy lapsed."); return false;
+        });
+      }
+    }
     function advance(st) {
       need(st.phase !== "OVER", "The game is over.");
       if (st.phase === "SETUP" || st.phase === "SPEND") {
+        const newYear = st.phase === "SPEND"; // a year passes between turns (not between Setup and turn 1)
         if (st.phase === "SPEND") endTurnChecks(st);
         if (st.turn >= S.turns) { st.phase = "OVER"; return; }
         st.turn += 1; st.phase = "NEWS";
         for (const c of codes) { const x = st.countries[c]; if (x.crisis && st.turn > x.crisisUntil) endCrisis(st, c, "pulled out on its own after " + S.crisisCycles + " turns"); }
         for (const c of codes) Object.assign(st.countries[c], { raised: 0, directive: null, paid: null, owed: 0, maintFailed: false, drawn: null });
+        if (Dm && newYear) demogYear(st); // the year passes (new population and tokens), then income, then policy costs
         // News and income (Tillotson, Dec 10): production happens as the turn starts.
         if (!(st.turn === 1 && S.skipTurn1Production)) produce(st);
+        if (Dm && newYear) demogPay(st);
         if (S.ghgRemoveAt === "PROD") addGhg(st, -S.ghgRemovedPerTurn);
         return;
       }
@@ -506,7 +537,26 @@
             if (row.crisisUntil > 0) { x.crisis = 1; x.crisisFrom = Math.min(st.turn, row.crisisUntil); x.crisisUntil = row.crisisUntil; x.causes = { [ev.cause || "maint"]: true }; x.crisisLog.push({ turn: st.turn, why: "carried over from the loaded turn code", cause: ev.cause || "maint" }); }
             else if (x.crisis) { x.crisis = 0; x.causes = {}; }
           }
+          if (Dm && ev.demog) for (const [c, a] of Object.entries(ev.demog)) { const d = st.demog[c] && Dm.unpack(a); if (d) { st.demog[c] = d; syncPop(st, c); } }
           st.notes.push("The dais loaded the numbers from " + (ev.label || "a turn code") + ": turn " + ev.turn + ", " + PHASE_LABEL[ev.phase] + ".");
+          break;
+        }
+        case "policy": { // dais: a country turns a population policy on or off (any phase); costs are paid each new turn
+          need(Dm, "Demography is turned off in Setup.");
+          const p = Dm.POLICY[ev.policy]; need(p, "Unknown policy " + ev.policy + "."); country(st, ev.c);
+          const d = st.demog[ev.c]; need(d, "No population numbers for " + cname(ev.c) + ".");
+          if (ev.on) {
+            need(!d.policies.includes(p.id), cname(ev.c) + " already has " + p.name + ".");
+            for (const k of p.conflicts || []) if (d.policies.includes(k)) { d.policies = d.policies.filter((q) => q !== k); st.notes.push(cname(ev.c) + " dropped " + Dm.POLICY[k].name + "."); }
+            const cost = Dm.costOf(p.id), x = st.countries[ev.c];
+            need(canPay(x, cost), cname(ev.c) + " can't pay for " + p.name + " (" + amountsText(cost) + " now, and each turn).");
+            for (const [k, n] of Object.entries(cost)) x.hold[k] -= n;
+            d.policies.push(p.id);
+            st.notes.push(cname(ev.c) + " adopted " + p.name + (Object.keys(cost).length ? " (paid " + amountsText(cost) + "; the same each new turn)" : "") + ".");
+          } else {
+            need(d.policies.includes(p.id), cname(ev.c) + " doesn't have " + p.name + ".");
+            d.policies = d.policies.filter((q) => q !== p.id); st.notes.push(cname(ev.c) + " ended " + p.name + ".");
+          }
           break;
         }
         case "withdraw": { const x = country(st, ev.c); need(x.occupiedBy, cname(ev.c) + " isn't occupied."); st.notes.push(cname(x.occupiedBy) + " has left " + cname(ev.c) + "."); x.occupiedBy = null; x.occupiers = 0; endCause(st, ev.c, "occupation"); break; }
@@ -534,14 +584,17 @@
 
     // A6: the turn code the dais pastes into Teams. Everyone sees everyone (perfect information).
     // Population tokens for maintenance (Notes A9–A10): facts.P when the starting numbers have it, else Manpower.
-    const popOf = (c, x) => { const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
+    const popOf = (c, x) => { if (x.popTok != null) return x.popTok; const P = config.countries[c].facts.P?.units; return P != null ? Math.floor(P) : x.hold.W; };
     function stateCode(st) {
       const rows = codes.map((c) => { const x = st.countries[c]; return c + ":" + ALL.map((k) => x.hold[k]).join(",") + ":" + Object.keys(ENGINES).map((k) => x.levels[k]).join(",") + ":" + (x.crisis ? x.crisisUntil : 0) + ":" + popOf(c, x); }); // crisis field = last turn of the crisis (0 = none)
       return ["SUN1", "STATE", config.period || "", st.turn, st.phase, st.ghg, rows.join(";"), "END" + rows.length].join("|"); // END<n> lets the Planner spot a cut-off code
     }
 
     const milOf = (st) => ({ o: { ...st.provOwner }, u: st.units.map((u) => u.prov + ":" + u.n + (u.c !== provHome(u.prov) ? "@" + u.c : "") + (u.type !== "inf" ? "~" + u.type : "")).join(",") }); // compact map military for the turn code: "USA-3:4,RUS-1:2@USA"
-    return { settings: S, codes, stateCode, milOf, ownerOf, cname, initial, apply, replay, check };
+    // Demography for the turn code: only countries that differ from the start (none in turn 1), packed small.
+    const demogOf = (st) => { if (!st.demog) return null; const o = {}; for (const c of codes) { const a = Dm.pack(st.demog[c]), s = Dm.pack(dStart[c]); if (a.join() !== s.join()) o[c] = a; } return Object.keys(o).length ? o : null; };
+    const demogStart = (c) => dStart[c];
+    return { settings: S, codes, stateCode, milOf, demogOf, demogStart, pTok0: (c) => pTok0[c], ownerOf, cname, initial, apply, replay, check };
   }
 
   const CAUSE_LABEL = { maint: "can't meet maintenance", land: "spending all Land use", occupation: "occupied", homeland: "lost its homeland defense", dais: "dais ruling" };

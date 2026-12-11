@@ -411,7 +411,7 @@ const tradeBody = (d) => `to=${d.to};give=${fmt(d.give)};get=${fmt(d.get)}`;
 const tradeSummary = (d) => "Give " + nameOf(d.to) + " " + words(d.give) + " · get " + words(d.get);
 function build() {
   const c = st.country, b = board(), msgs = [], p = project();
-  if (ui.tab === "WLD") return { none: true };
+  if (ui.tab === "WLD" || ui.tab === "DEM") return { none: true };
   const g = gate(); if (g.length) return { msgs: g };
   const kind = ui.tab;
   const over = (o, pool, label) => overMsgs(msgs, o, pool, label);
@@ -514,7 +514,7 @@ function milLines(c) {
   return [el("div", { className: "hint", style: "margin-top:8px", textContent: held.length + " province(s) held" + (lost.length ? ", " + lost.length + " lost to others" : "") + " · " + (on ? on + " Military on the map in " + us.length + " battalion(s)" : "no battalions on the map") })];
 }
 // ---------- tabs ----------
-const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"]];
+const TABS = [["TRD", "Trade"], ["UPG", "Upgrade"], ["DIR", "Directive"], ["OFR", "Offering"], ["WLD", "World map"], ["DEM", "Demographics"]];
 function showTab(id) {
   ui.tab = id;
   for (const [t] of TABS) $("pane-" + t).hidden = t !== id;
@@ -522,7 +522,7 @@ function showTab(id) {
   renderPane(); refresh();
 }
 for (const [id, label] of TABS) $("tabs").append(el("button", { role: "tab", type: "button", textContent: label, onclick: () => showTab(id) }));
-function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDirective, OFR: renderOffering, WLD: renderWorld })[ui.tab](); }
+function renderPane() { ({ TRD: renderTrade, UPG: renderUpgrade, DIR: renderDirective, OFR: renderOffering, WLD: renderWorld, DEM: () => renderDemogPane() })[ui.tab](); }
 
 // ---------- country picker ----------
 let picking = false;
