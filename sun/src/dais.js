@@ -13,6 +13,7 @@ const SETTING_INFO = {
   crisisHalvesWL: ["Crisis also hits Manpower and Land use", "Off: Tillotson, Dec 9 (they refill fully every turn)"],
   landRule: ["Spending all Land use 2 turns in a row causes a crisis", "Notes 54–55, Tillotson Dec 9"],
   autoMaint: ["Automatic maintenance: Food, goods, Food, goods…; if the one due runs out, crisis (what was drawn is kept)", "Note A8, Tillotson Dec 9"],
+  startTroops: ["Start with an army base in each capital and infantry from population (bases needed to mobilize)", "Dec 11 (parent). Older games: Map → Troops → Place starting troops"],
 };
 
 // ---------- storage ----------
@@ -26,10 +27,13 @@ const key = () => "sun-dais-" + period;
 // Setup → Turn and phase can move it anywhere.
 // A new game starts before turn 1, so turn 1's production round runs (a game already under way: Open game file,
 // or Setup → Start from a turn code). Dec 11: starting at turn 1 Spending skipped that income and left zeros.
-function freshGame() { return { config: JSON.parse(JSON.stringify(DEFAULTS[period])), events: [], seq: 0 }; }
+function freshGame() { const config = JSON.parse(JSON.stringify(DEFAULTS[period])); config.settings = { ...(config.settings || {}), startTroops: true }; return { config, events: [], seq: 0 }; }
+// Dec 11: a game with no actions yet gets the new map military (starting troops and bases). Games already under way keep
+// their settings, so their replay doesn't change; the dais can add the starting troops with a button.
+function milNewGame(g) { if (!g.events.length && g.config.settings?.startTroops === undefined) g.config.settings = { ...(g.config.settings || {}), startTroops: true }; }
 function load() {
   game = JSON.parse(safeLocal.getItem(key()) || "null") || freshGame();
-  game.config.period = period;
+  game.config.period = period; milNewGame(game);
   engine = SunEngine.create(game.config);
 }
 function adopt(g, rev) { game = g; period = g.config.period || period; engine = SunEngine.create(game.config); if (server) server.rev = rev; }
@@ -199,7 +203,7 @@ function turnCode() {
     map: mapJson && mapJson.length < 1500 ? game.config.map : null,
     resolutions: Object.values(st.resolutions).filter((r) => !r.vote).map((r) => ({ n: r.n, title: r.title })),
     applied, open: Object.keys(st.offers), rejected: [...new Set(rejected)],
-    mil: (st.units.length || Object.keys(st.provOwner).length) ? engine.milOf(st) : null,
+    mil: (st.units.length || Object.keys(st.provOwner).length || st.bases?.length) ? engine.milOf(st) : null,
   });
 }
 async function copyTurnCode() {
@@ -288,10 +292,14 @@ function renderMap(st) {
     dragMarkers: mapMode === "marker", onMarkerMove: (m, x, y) => mapChange(() => { m.x = x; m.y = y; }),
     onArea: mapMode === "area" ? (a) => { mapSel = a.id; mapDraft = []; renderMap(view.state); } : null,
     draft: mapMode === "area" ? mapDraft : null,
-    provinces: true, mil: { o: st.provOwner, u: st.units }, mine: null,
+    provinces: true, mil: { o: st.provOwner, u: st.units, b: st.bases }, mine: null,
     onProv: mapMode === "troops" ? (p, own) => troopProv(p, own) : null, selProv: mapMode === "troops" ? troopSel.prov : null,
     targetProv: mapMode === "troops" ? troopSel.target : null, selUnit: mapMode === "troops" ? troopSel.unit : null,
-    onUnit: mapMode === "troops" ? (u) => { troopSel = { unit: u.id }; renderMap(view.state); } : null });
+    onUnit: mapMode === "troops" ? (u) => { troopSel = { unit: u.id }; renderMap(view.state); } : null,
+    outposts: engine.mil.rules.outposts, selCity: mapMode === "troops" ? troopSel.city : null, selOutpost: mapMode === "troops" ? troopSel.outpost : null,
+    onCity: mapMode === "troops" ? (t) => { troopSel = { city: t.n }; renderMap(view.state); } : null,
+    onBase: mapMode === "troops" ? (b, t) => { troopSel = { city: t.n }; renderMap(view.state); } : null,
+    onOutpost: mapMode === "troops" ? (o) => { troopSel = { outpost: o.id }; renderMap(view.state); } : null });
   // In area mode, clicks on countries add points too.
   if (mapMode === "area" || mapMode === "marker") $("map").querySelectorAll(".ctry").forEach((g) => g.style.pointerEvents = "none");
   $("mapLegend").replaceChildren(...(max ? [el("span", {}, el("i", { style: "background:" + SunMap.scale(0, max) }), "0"), el("span", {}, el("i", { style: "background:" + SunMap.scale(max, max) }), max + " " + LABEL[mapBy])]
@@ -579,69 +587,164 @@ function countryButtons(cur, onPick, allowNone) {
   return el("div", { className: "minigrid" }, ...(allowNone ? [el("button", { type: "button", className: !cur ? "on" : "", textContent: "Nobody", onclick: () => onPick("") })] : []),
     ...sorted().map((c) => el("button", { type: "button", className: cur === c ? "on" : "", title: cname(c), onclick: () => onPick(c) }, SunCodes.flagEl(c), " " + c)));
 }
-// ---------- troops on the map (Dec 11): infantry battalions in provinces; attacks take provinces ----------
-let troopSel = {}; // { prov } a province picked, { unit } a battalion picked, { unit, target } an attack lined up
+// ---------- troops on the map (Dec 11): battalions of five types in provinces, bases in cities, mercenary outposts ----------
+// Units are made of Military tokens and come from bases (army: infantry, tanks at level 2; air: aircraft; naval: warships,
+// submarines at level 2). Mercenaries are hired at outposts for resources. The numbers live in SunEngine.MIL
+// (settings.mil overrides them); rule checks can be overruled by the dais.
+let troopSel = {}; // { prov } | { unit } | { unit, target } an attack lined up | { city } | { outpost, hirer }
 const provHome = (id) => String(id).split("-")[0];
 const provName = (id) => { const p = SunMap.prov(id); return p ? (p.name || id) + " (" + id + ")" : id; };
-const freeMil = (st, c) => st.countries[c].hold.D - st.units.filter((u) => u.c === c).reduce((t, u) => t + u.n, 0);
-const tryCommit = (ev) => { try { commit(ev); return true; } catch (e) { alert(e.message); return false; } };
+const freeMil = (st, c) => engine.mil.free(st, c);
+const MILR = () => engine.mil.rules;
+const unitLabel = (t) => MILR().units[t]?.label || SunMap.UNIT_LABEL[t] || t;
+const canPay = (st, c, cost) => Object.entries(cost || {}).every(([k, v]) => st.countries[c].hold[k] >= v);
+const SHORT = { G: "goods", E: "energy", T: "tech", F: "food", D: "Military", W: "manpower", L: "land" };
+const shortAmt = (o) => Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => v + " " + SHORT[k]).join(", ") || "free";
+const timesAmt = (o, k) => Object.fromEntries(Object.entries(o || {}).map(([a, v]) => [a, v * k]));
+const RULE = " (The dais can overrule this.)";
+const tryCommit = (ev) => { try { commit(ev); return true; } catch (e) { alert(e.message.replace(RULE, "")); return false; } };
+// Rule checks (movement, a base's limit, an outpost's supply, coast) can be overruled: ask, then commit with override.
+function tryRule(ev) {
+  try { commit(ev); return true; } catch (e) {
+    if (!e.message.includes(RULE)) { alert(e.message); return false; }
+    if (!confirm(e.message.replace(RULE, "") + "\n\nOverrule the rule and do it anyway (dais ruling)?")) return false;
+    const { id, time, ...rest } = ev; return tryCommit({ ...rest, override: true });
+  }
+}
 function troopProv(p, own) {
   const st = view.state, u = troopSel.unit && st.units.find((v) => v.id === troopSel.unit);
-  if (u && own === u.c) { // move there
-    const n = troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined;
-    if (tryCommit({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return;
-  }
+  const n = u && troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined;
+  if (u && own === u.c) { if (tryRule({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return; } // move there
   if (u && own !== u.c) {
-    if (!st.units.some((v) => v.prov === p.id && v.c !== u.c)) { // nobody defends it: march in and occupy
-      if (!confirm(cname(u.c) + "'s battalion occupies " + provName(p.id) + " (held by " + cname(own) + ", no troops there)?")) return;
-      if (tryCommit({ type: "move", unit: u.id, to: p.id, n: troopSel.moveN && troopSel.moveN < u.n ? troopSel.moveN : undefined })) troopSel = { unit: u.id }; return;
+    const dom = MILR().units[u.type]?.domain || "land", empty = !st.units.some((v) => v.prov === p.id && v.c !== u.c);
+    if (empty && dom === "land") { // nobody defends it: march in and occupy
+      if (!confirm(cname(u.c) + "'s " + unitLabel(u.type).toLowerCase() + " occupy " + provName(p.id) + " (held by " + cname(own) + ", no troops there)?")) return;
+      if (tryRule({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return;
+    }
+    if (empty && dom === "sea" && engine.mil.coastal(p.id)) { // sail into the waters off it (ships don't take land)
+      if (!confirm(cname(u.c) + "'s " + unitLabel(u.type).toLowerCase() + " sail to the coast of " + provName(p.id) + "? Ships can't take a province; to clear defenders, record an attack.")) return;
+      if (tryRule({ type: "move", unit: u.id, to: p.id, n })) troopSel = { unit: u.id }; return;
     }
     troopSel = { unit: u.id, target: p.id }; renderMap(st); return;
   }
   troopSel = { prov: p.id }; renderMap(st);
 }
-function lineUpAttack(u, target) {
+function lineUpAttack(u, target, all) {
   const st = view.state, own = engine.ownerOf(st, target);
-  atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = u.n;
-  $("atkHome").checked = !!SunMap.prov(target)?.cap && provHome(target) === own; atkMap = { units: [u.id], toProv: target };
+  const us = all ? st.units.filter((v) => v.c === u.c && v.prov === u.prov) : [u];
+  atkDir = null; $("atkA").value = u.c; $("atkD").value = own; $("atkN").value = Math.min(st.countries[u.c].hold.D, us.reduce((t, v) => t + v.n, 0));
+  $("atkHome").checked = !!SunMap.prov(target)?.cap && provHome(target) === own; atkMap = { units: us.map((v) => v.id), toProv: target };
   showTab("board"); atkFill(); $("atkBox").scrollIntoView({ behavior: "smooth" });
 }
+// Combat weight of a group of battalions per token (only to pre-fill the attack box; the dais decides, Note 117).
+const weightOf = (us) => { const n = us.reduce((t, u) => t + u.n, 0); return n ? us.reduce((t, u) => t + u.n * (MILR().units[u.type]?.weight ?? 1), 0) / n : 1; };
 function renderTroopSide(st, box, H) {
   const hint = (t) => el("p", { className: "hint", textContent: t });
   if (typeof SUN_PROVINCES === "undefined") { box.replaceChildren(H("Troops"), hint("Province data is missing from this page.")); return; }
   const u = troopSel.unit && st.units.find((v) => v.id === troopSel.unit);
+  const uName = (v) => (v.merc ? "Mercenary " + unitLabel(v.type).toLowerCase() : unitLabel(v.type));
   if (u && troopSel.target) {
-    const own = engine.ownerOf(st, troopSel.target), from = SunMap.prov(u.prov), near = from?.n?.includes(troopSel.target);
-    box.replaceChildren(H("Attack " + provName(troopSel.target)), hint(cname(u.c) + "'s battalion of " + u.n + " in " + provName(u.prov) + " attacks " + cname(own) + "." + (near ? "" : " These provinces don't share a border; that's your call.")),
-      hint("Defenders in that province: " + (st.units.filter((v) => v.prov === troopSel.target && v.c === own).reduce((t, v) => t + v.n, 0) || "none on the map") + ". " + cname(own) + " holds " + st.countries[own].hold.D + " Military in all."),
+    const own = engine.ownerOf(st, troopSel.target), from = SunMap.prov(u.prov), near = engine.mil.canReach(st, u, troopSel.target) || from?.n?.includes(troopSel.target);
+    const here = st.units.filter((v) => v.c === u.c && v.prov === u.prov), dom = MILR().units[u.type]?.domain || "land";
+    box.replaceChildren(H("Attack " + provName(troopSel.target)), hint(cname(u.c) + "'s " + uName(u).toLowerCase() + " (" + u.n + ") in " + provName(u.prov) + " attack " + cname(own) + "." + (near ? "" : " By the rules they can't reach it from there; that's your call.") + (dom !== "land" ? " Only ground troops take a province: a win by air or sea clears the defenders." : "")),
+      hint("Defenders in that province: " + (st.units.filter((v) => v.prov === troopSel.target && v.c === own).map((v) => uName(v).toLowerCase() + " " + v.n).join(", ") || "none on the map") + ". " + cname(own) + " holds " + st.countries[own].hold.D + " Military in all."),
       el("div", { className: "row" }, el("button", { className: "go", type: "button", textContent: "Fight it out in the attack box ▸", onclick: () => lineUpAttack(u, troopSel.target) }),
+        here.length > 1 ? el("button", { className: "light", type: "button", textContent: "With all " + here.length + " battalions here", onclick: () => lineUpAttack(u, troopSel.target, true) }) : null,
         el("button", { className: "light", type: "button", textContent: "Cancel", onclick: () => { troopSel = { unit: u.id }; renderMap(st); } })));
     return;
   }
   if (u) {
-    const nIn = el("input", { type: "number", min: 1, max: u.n, value: troopSel.moveN || u.n, style: "width:70px", oninput: () => { troopSel.moveN = Math.max(1, Math.min(u.n, Math.floor(+nIn.value || u.n))); } });
-    box.replaceChildren(H("Infantry · " + cname(u.c)), el("p", {}, el("b", { textContent: u.n + " Military" }), " in " + provName(u.prov)),
-      hint("Click one of " + cname(u.c) + "'s provinces to move there. Click someone else's province: with no troops in it, the battalion occupies it; with troops, you line up an attack."),
-      el("label", {}, "Move how many ", nIn),
-      el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Take off the map", title: "The Military stays in holdings", onclick: () => { if (tryCommit({ type: "disband", unit: u.id })) troopSel = {}; } }),
+    const T = MILR().units[u.type] || {}, nIn = el("input", { type: "number", min: 1, max: u.n, value: troopSel.moveN || u.n, style: "width:70px", oninput: () => { troopSel.moveN = Math.max(1, Math.min(u.n, Math.floor(+nIn.value || u.n))); } });
+    const how = T.domain === "air" ? "Aircraft fly up to " + T.move + " provinces and land only where " + cname(u.c) + " holds. Click an enemy province to strike it." : T.domain === "sea" ? unitLabel(u.type) + " stay on the coast and sail up to " + T.range + " map units by sea. Click an enemy coastal province to attack it." : unitLabel(u.type) + " move " + (T.move || 1) + " province(s) a turn through " + cname(u.c) + "'s land. Click an empty enemy province to occupy it, a defended one to attack.";
+    box.replaceChildren(H(uName(u) + " · " + cname(u.c)), el("p", {}, el("b", { textContent: u.n + " strength" }), " in " + provName(u.prov) + (u.merc ? " · hired, leave after turn " + u.until + " (upkeep each turn)" : "")),
+      hint(how), el("label", {}, "Move how many ", nIn),
+      el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: u.merc ? "Dismiss" : "Take off the map", title: u.merc ? "The mercenaries leave" : "The Military stays in holdings", onclick: () => { if (tryCommit({ type: "disband", unit: u.id })) troopSel = {}; } }),
         el("button", { className: "light", type: "button", textContent: "Done", onclick: () => { troopSel = {}; renderMap(st); } })));
     return;
   }
+  if (troopSel.city) { renderCitySide(st, box, H, hint); return; }
+  if (troopSel.outpost) { renderOutpostSide(st, box, H, hint); return; }
   if (troopSel.prov) {
     const id = troopSel.prov, own = engine.ownerOf(st, id), here = st.units.filter((v) => v.prov === id), free = freeMil(st, own);
+    const cities = (SUN_CITIES?.cities || []).filter((t) => t.prov === id);
     const nIn = el("input", { type: "number", min: 1, max: Math.max(1, free), value: Math.min(free, 3) || 1, style: "width:70px" });
-    box.replaceChildren(H(provName(id)), el("p", {}, "Held by ", SunCodes.flagEl(own), " " + cname(own) + (own !== provHome(id) ? " (taken from " + cname(provHome(id)) + ")" : "")),
-      el("p", { className: "hint", textContent: here.length ? "Here: " + here.map((v) => cname(v.c) + " " + v.n).join(", ") : "No battalions here." }),
-      el("h3", { textContent: "Deploy infantry" }), hint(cname(own) + " has " + free + " Military not on the map yet."),
-      el("div", { className: "row" }, nIn, el("button", { className: "go", type: "button", textContent: "Deploy", disabled: free < 1, onclick: () => tryCommit({ type: "deploy", c: own, prov: id, n: Math.floor(+nIn.value || 0) }) }),
-        el("button", { className: "light", type: "button", textContent: "Fill every province", title: "Spread the rest of " + cname(own) + "'s Military over its provinces", disabled: free < 1, onclick: () => spreadTroops(own) })),
+    const place = (override) => tryCommit({ type: "deploy", c: own, prov: id, n: Math.floor(+nIn.value || 0), ...(override ? { override: true } : {}) });
+    box.replaceChildren(H(provName(id)), el("p", {}, "Held by ", SunCodes.flagEl(own), " " + cname(own) + (own !== provHome(id) ? " (taken from " + cname(provHome(id)) + ")" : "") + (engine.mil.coastal(id) ? " · coast" : " · inland")),
+      hint(here.length ? "Here: " + here.map((v) => cname(v.c) + " " + uName(v).toLowerCase() + " " + v.n).join(", ") : "No battalions here."),
+      cities.length ? el("div", { className: "row" }, el("span", { className: "hint", textContent: "Cities (bases): " }), ...cities.map((t) => el("button", { className: "light", type: "button", textContent: t.n + basesText(st, t.n), onclick: () => { troopSel = { city: t.n }; renderMap(st); } }))) : hint("No cities here, so no bases."),
+      ...(st.milOn ? [el("h3", { textContent: "Place troops without a base" }), hint("Troops come from bases now: click a city. As a dais ruling you can still place infantry here (" + cname(own) + " has " + free + " Military not on the map)."),
+        el("div", { className: "row" }, nIn, el("button", { className: "light", type: "button", textContent: "Place (dais ruling)", disabled: free < 1, onclick: () => place(true) }))]
+        : [el("h3", { textContent: "Deploy infantry" }), hint(cname(own) + " has " + free + " Military not on the map yet."),
+          el("div", { className: "row" }, nIn, el("button", { className: "go", type: "button", textContent: "Deploy", disabled: free < 1, onclick: () => place(false) }),
+            el("button", { className: "light", type: "button", textContent: "Fill every province", title: "Spread the rest of " + cname(own) + "'s Military over its provinces", disabled: free < 1, onclick: () => spreadTroops(own) }))]),
       el("h3", { textContent: "Held by (dais ruling)" }), countryButtons(own, (c) => { if (c) tryCommit({ type: "setOwner", prov: id, c }); }, false));
     return;
   }
-  const n = st.units.length, taken = Object.keys(st.provOwner).length;
-  box.replaceChildren(H("Troops"), hint("Each country's Military can stand on the map as infantry battalions. Click a province to deploy troops or rule who holds it. Click a battalion, then a province: one of its own to move, an enemy one to attack."),
-    hint(n + " battalion(s) on the map, " + taken + " province(s) taken."),
-    el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Deploy everyone's Military", title: "Spread each country's Military not yet on the map over its provinces, capital first", onclick: () => { batching = true; try { for (const c of sorted()) if (freeMil(view.state, c) > 0) spreadTroops(c); } finally { batching = false; render(); } } })));
+  const n = st.units.length, taken = Object.keys(st.provOwner).length, nb = st.bases.length, nm = st.units.filter((v) => v.merc).length;
+  box.replaceChildren(H("Troops"), hint("Click a city to build or upgrade a base, a base to mobilize troops there, a 💰 outpost to hire mercenaries, a province to see it or rule who holds it. Click a battalion, then a province: its own to move, an enemy one to occupy or attack."),
+    hint(n + " battalion(s) on the map" + (nm ? " (" + nm + " hired)" : "") + ", " + nb + " base(s), " + taken + " province(s) taken."),
+    ...(st.milOn ? [] : [el("div", { className: "row" },
+      el("button", { className: "go", type: "button", textContent: "Place starting troops", title: "An army base in every capital and infantry from population; from then on troops come from bases", onclick: () => { if (confirm("Give every country an army base in its capital and starting infantry from its population (2 + population ÷ 10, up to its Military)? From then on, new troops come from bases.")) tryCommit({ type: "startTroops" }); } }),
+      el("button", { className: "light", type: "button", textContent: "Deploy everyone's Military", title: "Spread each country's Military not yet on the map over its provinces, capital first", onclick: () => { batching = true; try { for (const c of sorted()) if (freeMil(view.state, c) > 0) spreadTroops(c); } finally { batching = false; render(); } } }))]),
+    milRulesBox());
+}
+const basesText = (st, city) => { const bs = st.bases.filter((b) => b.city === city); return bs.length ? " · " + bs.map((b) => ({ army: "Army", air: "Air", naval: "Naval" })[b.kind] + " " + b.lv).join(", ") : ""; };
+function renderCitySide(st, box, H, hint) {
+  const t = engine.mil.city(troopSel.city); if (!t) { troopSel = {}; box.replaceChildren(); return; }
+  const own = engine.ownerOf(st, t.prov), x = st.countries[own], R = MILR(), free = freeMil(st, own);
+  const rows = [];
+  for (const kind of Object.keys(R.bases)) {
+    const B = R.bases[kind], b = engine.mil.findBase(st, t.n, kind), next = b ? b.lv + 1 : 1;
+    const head = el("div", { className: "row basehead" }, el("b", { textContent: B.label }), el("span", { className: b ? "tag ok" : "hint", textContent: b ? "Level " + b.lv : "none" }));
+    rows.push(head);
+    if (B.coastal && !b && !engine.mil.coastCity(t)) { head.append(el("span", { className: "hint", textContent: "· not on the coast" })); continue; }
+    if (next <= R.maxBaseLevel) {
+      const cost = engine.mil.baseCost(kind, next), ok = canPay(st, own, cost);
+      head.append(el("button", { className: ok ? "go sm" : "light sm", type: "button", disabled: !ok, title: (ok ? "" : cname(own) + " can't afford it: ") + amt(cost), textContent: b ? "Upgrade to " + next : "Build", onclick: () => tryRule({ type: b ? "upgradeBase" : "buildBase", c: own, city: t.n, kind }) }), el("span", { className: "hint", textContent: shortAmt(cost) }));
+    }
+    if (!b) continue;
+    const used = engine.mil.mobilized(st, b), left = R.mobilizePerLevel * b.lv - used;
+    for (const [type, T] of Object.entries(R.units).filter(([, T]) => T.base === kind)) {
+      if (b.lv < T.lv) { rows.push(el("p", { className: "hint mobrow", textContent: T.label + ": level " + T.lv + " base needed." })); continue; }
+      const per = T.cost || {}, max = Math.max(0, Math.min(left, free, ...Object.entries(per).map(([k, v]) => Math.floor(x.hold[k] / v))));
+      const nIn = el("input", { type: "number", min: 1, max: Math.max(1, max), value: Math.max(1, Math.min(3, max)), style: "width:56px" });
+      rows.push(el("div", { className: "row mobrow" }, nIn, el("button", { className: "go sm", type: "button", disabled: max < 1, textContent: "Mobilize " + T.label.toLowerCase(), onclick: () => tryRule({ type: "mobilize", c: own, city: t.n, unitType: type, n: Math.floor(+nIn.value || 0) }) }),
+        el("span", { className: "hint", textContent: Object.keys(per).length ? "+ " + shortAmt(per) + " each" : "Military only" })));
+    }
+    rows.push(el("p", { className: "hint mobrow", textContent: "Mobilized here this turn: " + used + " of " + (R.mobilizePerLevel * b.lv) + "." }));
+  }
+  box.replaceChildren(H(t.n + (t.cap ? " ★" : "")), el("p", {}, provName(t.prov) + " · held by ", SunCodes.flagEl(own), " " + cname(own) + (engine.mil.coastCity(t) ? " · on the coast" : "")),
+    hint("Has " + shortAmt({ G: x.hold.G, E: x.hold.E, T: x.hold.T }) + " · " + free + " Military not on the map." + (st.phase !== "SPEND" ? " Bases are built in the Spending phase." : "")),
+    ...rows, el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Done", onclick: () => { troopSel = {}; renderMap(st); } })));
+}
+function renderOutpostSide(st, box, H, hint) {
+  const R = MILR(), o = R.outposts.find((q) => q.id === troopSel.outpost); if (!o) { troopSel = {}; box.replaceChildren(); return; }
+  const can = sorted().filter((c) => engine.mil.outpostOpen(st, o, c)), c = can.includes(troopSel.hirer) ? troopSel.hirer : can[0];
+  const left = R.merc.perTurn - engine.mil.hiredAt(st, o), type = o.tank && troopSel.mercType === "tank" ? "tank" : "inf", per = type === "tank" ? R.merc.tankCost : R.merc.cost;
+  const max = c ? Math.max(0, Math.min(left, ...Object.entries(per).map(([k, v]) => Math.floor(st.countries[c].hold[k] / v)))) : 0;
+  const nIn = el("input", { type: "number", min: 1, max: Math.max(1, max), value: Math.max(1, Math.min(2, max)), style: "width:56px" });
+  box.replaceChildren(H("💰 " + o.name + " outpost"), el("p", {}, provName(o.prov) + " · held by " + cname(engine.ownerOf(st, o.prov))),
+    hint(left + " of " + R.merc.perTurn + " for hire this turn. Each costs " + shortAmt(per) + "; upkeep " + shortAmt(R.merc.upkeep) + " per " + R.merc.upkeepPer + " each later turn (unpaid, they leave). They serve " + R.merc.turns + " turns and don't count against Military."),
+    o.tank ? el("div", { className: "seg" }, ...[["inf", "Infantry"], ["tank", "Tanks"]].map(([v, l]) => el("button", { type: "button", className: type === v ? "on" : "", textContent: l, onclick: () => { troopSel.mercType = v; renderMap(st); } }))) : null,
+    can.length ? el("div", {}, el("p", { className: "hint", textContent: "Who hires (holds " + o.prov + " or a province next to it):" }),
+      el("div", { className: "minigrid" }, ...can.map((k) => el("button", { type: "button", className: k === c ? "on" : "", title: cname(k), onclick: () => { troopSel.hirer = k; renderMap(st); } }, SunCodes.flagEl(k), " " + k))))
+      : hint("No country holds this province or one next to it, so nobody can hire here."),
+    c ? el("div", { className: "row" }, nIn, el("button", { className: "go", type: "button", disabled: max < 1, textContent: "Hire for " + cname(c), onclick: () => tryRule({ type: "hireMerc", c, outpost: o.id, n: Math.floor(+nIn.value || 0), unitType: type }) })) : null,
+    el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Done", onclick: () => { troopSel = {}; renderMap(st); } })));
+}
+// The balance table (SunEngine.MIL) at a glance, and the dais's overrides for this game (settings.mil).
+function milRulesBox() {
+  const R = MILR(), ta = el("textarea", { rows: 4, style: "width:100%;font:12px ui-monospace,monospace", value: JSON.stringify(game.config.settings?.mil || {}), placeholder: '{ "mobilizePerLevel": 4, "merc": { "turns": 2 } }' });
+  const tbl = el("table", { className: "tbl miltbl" }, el("tr", {}, ...["Unit", "Base", "Weight", "Moves", "Cost each"].map((t) => el("th", { textContent: t }))),
+    ...Object.entries(R.units).map(([, T]) => el("tr", {}, el("td", { textContent: T.label }), el("td", { textContent: T.base + " " + T.lv }), el("td", { textContent: T.weight }), el("td", { textContent: T.range ? T.range + " by sea" : T.move + " prov." }), el("td", { textContent: Object.keys(T.cost || {}).length ? amt(T.cost) : "–" }))));
+  const btbl = el("table", { className: "tbl miltbl" }, el("tr", {}, ...["Base", "Build", "Level 2", "Level 3"].map((t) => el("th", { textContent: t }))),
+    ...Object.entries(R.bases).map(([, B]) => el("tr", {}, el("td", { textContent: B.label }), ...[0, 1, 2].map((i) => el("td", { textContent: B.cost[i] ? amt(B.cost[i]) : "–" })))));
+  return el("details", { className: "milrules" }, el("summary", { textContent: "Military rules (numbers)" }), tbl, btbl,
+    el("p", { className: "hint", textContent: "A base mobilizes " + R.mobilizePerLevel + " × its level a turn. Starting infantry: " + R.start.base + " + population ÷ " + R.start.perPop + " (at least " + R.start.min + ", at most the country's Military). Mercenaries: " + amt(R.merc.cost) + " each (tanks " + amt(R.merc.tankCost) + "), upkeep " + amt(R.merc.upkeep) + " per " + R.merc.upkeepPer + ", " + R.merc.turns + " turns, " + R.merc.perTurn + " per outpost a turn." }),
+    el("label", { className: "hint", textContent: "Change numbers for this game (JSON, only what differs):" }), ta,
+    el("div", { className: "row" }, el("button", { className: "light", type: "button", textContent: "Save rule changes", onclick: () => {
+      let v; try { v = JSON.parse(ta.value || "{}"); if (!v || typeof v !== "object" || Array.isArray(v)) throw Error(); } catch { alert("That isn't valid JSON, like { \"mobilizePerLevel\": 4 }."); return; }
+      if (!confirm("Use these numbers for the whole game? Past actions are checked again with them.")) return; setSetting("mil", v); } })));
 }
 function spreadTroops(c) {
   const st = view.state, mine = SUN_PROVINCES.provinces.filter((p) => engine.ownerOf(st, p.id) === c).sort((a, b) => (b.cap ? 1 : 0) - (a.cap ? 1 : 0));
@@ -881,8 +984,8 @@ function renderDirectives(st) {
 }
 // A Planner's attack order rides at the start of the directive text: "[ATTACK RUS-2 from USA-1 with 4] …".
 function mapOrder(d) {
-  const m = /\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)\]/.exec(d.say || d.text || ""); if (!m) return;
-  const st = view.state, own = engine.ownerOf(st, m[1]), u = st.units.find((v) => v.c === d.c && v.prov === m[2]);
+  const m = /\[ATTACK ([A-Z]{3}-\d+) from ([A-Z]{3}-\d+) with (\d+)(?: (inf|tank|air|ship|sub))?\]/.exec(d.say || d.text || ""); if (!m) return;
+  const st = view.state, own = engine.ownerOf(st, m[1]), u = st.units.find((v) => v.c === d.c && v.prov === m[2] && (!m[4] || v.type === m[4])) || st.units.find((v) => v.c === d.c && v.prov === m[2]);
   $("atkD").value = own; $("atkHome").checked = !!SunMap.prov(m[1])?.cap && provHome(m[1]) === own;
   atkMap = { units: u ? [u.id] : [], toProv: m[1] };
 }
@@ -902,15 +1005,17 @@ function atkFill() {
   if (dd) $("atkDirNote").replaceChildren("Resolving " + cname(dd.c) + (dd.partners.length ? " and " + dd.partners.map(cname).join(", ") : "") + "'s special directive: " + ddD + " Military committed in all" + (dd.partners.length ? " (every partner's Military fights; survivors go back in proportion)" : "") + ". ", el("button", { className: "light", type: "button", textContent: "Not a directive attack", onclick: () => { atkDir = null; atkFill(); } }));
   // Province attacks (parent's choice, Dec 11; changes Note 114 for the map): only the defender's battalions
   // standing in that province fight, so beating them takes the province.
-  const local = atkMap ? st.units.filter((u) => u.prov === atkMap.toProv && u.c === $("atkD").value).reduce((t, u) => t + u.n, 0) : null;
+  const localUs = atkMap ? st.units.filter((u) => u.prov === atkMap.toProv && u.c === $("atkD").value) : null, local = localUs ? localUs.reduce((t, u) => t + u.n, 0) : null;
   const D = local ?? st.countries[$("atkD").value]?.hold.D ?? 0, A = dd ? ddD : (st.countries[$("atkA").value]?.hold.D ?? 0), n = Math.min(A, Math.max(0, Math.floor(+$("atkN").value || 0)));
   const ratio = Math.max(1, +$("atkRatio").value || 1.5), home = $("atkHome").checked;
   const helpA = opposers.filter((o) => o.side === "A").reduce((t, o) => t + o.pledged, 0), helpD = opposers.filter((o) => o.side === "D").reduce((t, o) => t + o.pledged, 0);
-  const At = n + helpA, Dt = D + helpD;
-  const dl = Math.min(Dt, Math.floor(At / ratio)), wins = Dt > 0 ? dl >= Dt : At > 0;
-  const sideLossA = wins ? Math.min(At, Math.ceil(Dt * ratio)) : At;
-  const own = At ? Math.round(sideLossA * n / At) : 0, ownD = Dt ? Math.round(dl * D / Dt) : 0;
-  $("atkHint").textContent = (dd ? `Attacker committed ${A} Military` : `Attacker holds ${A} Military`) + (local != null ? `, defender has ${D} in ${atkMap.toProv} (only those troops fight for a province).` : `, defender holds ${D}.`) + (helpA || helpD ? ` With helpers: attacking side ${At}, defending side ${Dt}. Attacking side loses ${sideLossA} in total and defending side ${dl}; the boxes below show the attacker's and defender's own shares, and each helper's loss is what you entered.` : "") + (wins && home && n - own > 0 ? ` ${n - own} of the attacker's own tokens would be left over and occupy the country.` : "");
+  // Dec 11: on the map, unit types count by their combat weight (tanks, aircraft… hit harder than infantry). Pre-fill only.
+  const wA = atkMap ? weightOf(st.units.filter((u) => atkMap.units.includes(u.id))) : 1, wD = localUs ? weightOf(localUs) : 1;
+  const At = n * wA + helpA, Dt = D * wD + helpD;
+  const wins = Dt > 0 ? At / ratio >= Dt - 1e-9 : At > 0, dl = wins ? Dt : Math.floor(At / ratio + 1e-9);
+  const sideLossA = wins ? Math.min(At, Math.ceil(Dt * ratio - 1e-9)) : At;
+  const own = At ? Math.min(n, Math.round(sideLossA * n / At)) : 0, ownD = Dt ? Math.min(D, Math.round(dl * D / Dt)) : 0;
+  $("atkHint").textContent = (dd ? `Attacker committed ${A} Military` : `Attacker holds ${A} Military`) + (local != null ? `, defender has ${D} in ${atkMap.toProv} (only those troops fight for a province).` : `, defender holds ${D}.`) + (wA !== 1 || wD !== 1 ? ` Unit types weigh in: attacking power ${+(n * wA).toFixed(1)} (×${+wA.toFixed(2)}), defending ${+(D * wD).toFixed(1)} (×${+wD.toFixed(2)}).` : "") + (helpA || helpD ? ` With helpers: attacking side ${+At.toFixed(1)}, defending side ${+Dt.toFixed(1)}. Attacking side loses ${Math.round(sideLossA)} in total and defending side ${Math.round(dl)}; the boxes below show the attacker's and defender's own shares, and each helper's loss is what you entered.` : "") + (wins && home && n - own > 0 ? ` ${n - own} of the attacker's own tokens would be left over and occupy the country.` : "");
   $("atkLA").value = own; $("atkLD").value = ownD; $("atkWin").checked = wins;
   for (const b of $("oppSide").children) b.classList.toggle("on", b.dataset.s === oppSide);
   $("oppList").replaceChildren(...opposers.map((o, i) => el("span", { textContent: cname(o.c) + (o.side === "A" ? " helps attacker" : " helps defender") + ": sends " + o.pledged + ", loses " + o.loss + " ✕", style: "cursor:pointer", onclick: () => { opposers.splice(i, 1); atkFill(); } })));
@@ -947,8 +1052,13 @@ function evText(ev) {
   switch (ev.type) {
     case "advance": return "Next phase";
     case "rule": return "Ruling: " + (ev.success ? "success" : "fail") + (ev.military ? " (military)" : "") + (ev.ghg ? " · greenhouse gas " + (ev.ghg > 0 ? "+" : "") + ev.ghg : "") + (ev.outcome ? " — " + ev.outcome : "");
-    case "deploy": return `${cname(ev.c)} deploys ${ev.n} infantry in ${ev.prov}`;
-    case "move": return `Battalion ${ev.unit} moves to ${ev.to}${ev.n ? " (" + ev.n + ")" : ""}`;
+    case "deploy": return `${cname(ev.c)} deploys ${ev.n} ${(SunMap.UNIT_LABEL[ev.unitType] || "infantry").toLowerCase()} in ${ev.prov}${ev.override ? " (dais ruling, no base)" : ""}`;
+    case "startTroops": return "Starting troops placed (army base in each capital, infantry from population)";
+    case "buildBase": return `${cname(ev.c)} builds a ${SunMap.BASE_LABEL[ev.kind].toLowerCase()} in ${ev.city}`;
+    case "upgradeBase": return `${cname(ev.c)} upgrades its ${SunMap.BASE_LABEL[ev.kind].toLowerCase()} in ${ev.city}`;
+    case "mobilize": return `${cname(ev.c)} mobilizes ${ev.n} ${(SunMap.UNIT_LABEL[ev.unitType] || ev.unitType).toLowerCase()} at ${ev.city}${ev.override ? " (over the base's limit, dais ruling)" : ""}`;
+    case "hireMerc": return `${cname(ev.c)} hires ${ev.n} mercenary ${ev.unitType === "tank" ? "tanks" : "infantry"} at ${(engine.mil.rules.outposts.find((o) => o.id === ev.outpost) || {}).name || ev.outpost}`;
+    case "move": return `Battalion ${ev.unit} moves to ${ev.to}${ev.n ? " (" + ev.n + ")" : ""}${ev.override ? " (dais ruling)" : ""}`;
     case "disband": return `Battalion ${ev.unit} taken off the map`;
     case "setOwner": return `${ev.prov} is now held by ${cname(ev.c)}`;
     case "attack": return `${cname(ev.attacker)} attacks ${cname(ev.defender)}${ev.toProv ? " at " + ev.toProv : ""}${ev.homeland ? " (homeland)" : ""}: attacker loses ${ev.attackerLoss}, defender loses ${ev.defenderLoss}, ${ev.attackerWins ? "attacker wins" : "defender holds"}${ev.opposers?.length ? "; opposing: " + ev.opposers.map((o) => cname(o.c) + " loses " + o.loss).join(", ") : ""}${ev.helpers?.length ? "; helpers: " + ev.helpers.map((o) => cname(o.c) + (o.side === "A" ? " (attacker side)" : " (defender side)") + " sends " + o.pledged + ", loses " + o.loss).join(", ") : ""}`;
@@ -1031,7 +1141,7 @@ $("loadCfg").onchange = async (e) => {
     game.config = { ...w, settings: { ...(game.config.settings || {}), maxLevel: w.maxLevel || 20 }, period, emails: game.config.emails }; engine = SunEngine.create(game.config); save(); render();
   } catch (err) { alert(err.message); } e.target.value = "";
 };
-$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; save(); clearScan(); render(); } };
+$("resetGame").onclick = () => { if (confirm("Erase every action for " + period + " and start over? Save a game file first if you need one.")) { const f = freshGame(); game.events = f.events; game.seq = 0; game.inbox = []; if (game.config.settings?.startTroops === undefined) { game.config.settings = { ...(game.config.settings || {}), startTroops: true }; engine = SunEngine.create(game.config); } save(); clearScan(); render(); } };
 $("jumpBtn").onclick = () => { const t = Math.floor(+$("jumpTurn").value), ph = $("jumpPhase").dataset.v || "SPEND"; if (!confirm("Set the game to turn " + t + ", " + PHASE_LABEL[ph] + "? Nothing is produced or paid by this; use Correction for numbers.")) return; try { commit({ type: "jump", turn: t, phase: ph }); } catch (e) { alert(e.message); } };
 for (const b of $("jumpPhase").children) b.onclick = () => { $("jumpPhase").dataset.v = b.dataset.p; for (const x of $("jumpPhase").children) x.classList.toggle("on", x === b); };
 $("logout").onclick = async () => { try { await api("logout", {}); } catch {} safeSession.removeItem("sun-desk-token"); server.token = ""; needLogin(); };
